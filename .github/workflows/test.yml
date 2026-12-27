@@ -33,3 +33,24 @@ jobs:
           git add -A
           chyi-ty check
           chyi-ty check-gedcom
+          chyi-ty update
+          test -f .github/workflows/check.yml -a -f .claude/settings.json
+
+  # action.yml, which checks the trees of users, on a tree made from the invented family
+  action:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: tools
+      - name: A tree in the workspace
+        run: |
+          pip install --quiet ./tools
+          chyi-ty import tools/tests/testdata/family.ged "$RUNNER_TEMP/tree"
+          cp -r "$RUNNER_TEMP/tree/." .
+          chyi-ty build
+          echo /tools/ >> .git/info/exclude
+          git add -A
+          git -c user.name=ci -c user.email=ci@example.org commit --quiet -m tree
+      - uses: ./tools

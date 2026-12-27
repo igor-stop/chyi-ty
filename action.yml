@@ -1,0 +1,40 @@
+name: Check a Chyi Ty family tree
+description: Links, relationships, nothing lost, pages match the data. Run it after actions/checkout with fetch-depth 0.
+
+runs:
+  using: composite
+  steps:
+    - name: Links, relationships, numbers, merge leftovers
+      shell: bash
+      run: PYTHONPATH="$GITHUB_ACTION_PATH" python3 -m chyi_ty check
+
+    - name: Nothing is lost compared with the previous version
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BEFORE: ${{ github.event.before }}
+      run: |
+        # a pull request is checked already merged, its first parent is main
+        base=HEAD^1
+        if [ -z "$PR_NUMBER" ] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then base=$BEFORE; fi
+        if ! git rev-parse -q --verify "$base" >/dev/null; then echo "the first commit, nothing to compare with"; exit 0; fi
+        PYTHONPATH="$GITHUB_ACTION_PATH" python3 -m chyi_ty check-changes "$base"
+
+    - name: GEDCOM export loses nothing
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: PYTHONPATH="$GITHUB_ACTION_PATH" python3 -m chyi_ty check-gedcom
+
+    - name: Pages match the data
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        # pictures are not downloaded, the first step has already checked that none is missing
+        PYTHONPATH="$GITHUB_ACTION_PATH" python3 -m chyi_ty build 2>&1 | sed '/^WARNING: missing file/d'
+        if [ -n "$(git status --porcelain)" ]; then
+          echo "The generator changes these files. Run chyi-ty build and commit the result:"
+          git -c core.quotePath=false status --short
+          exit 1
+        fi

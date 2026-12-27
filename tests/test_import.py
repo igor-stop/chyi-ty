@@ -74,6 +74,7 @@ class Import(unittest.TestCase):
 
     def test_new_tree_gets_rules_and_settings(self):
         for name in ("AGENTS.md", "CLAUDE.md", ".gitignore", ".claude/settings.json", ".claude/hooks/block_dna.py",
+                     ".github/workflows/check.yml", ".chyi-ty/template.json",
                      ".obsidian/plugins/chyi-ty-timeline/main.js", "data/history.json"):
             self.assertTrue((self.vault / name).is_file(), name)
 
