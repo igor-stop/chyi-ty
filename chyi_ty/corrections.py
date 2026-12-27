@@ -14,8 +14,6 @@ def merge(files):
         for key, value in json.loads(text).items():
             if key.startswith("_"):
                 continue
-            if key == "questions":
-                raise ValueError(f"{name}: questions are kept in data/questions.json")
             if key not in out:
                 out[key] = value
                 where[key] = name
@@ -29,7 +27,10 @@ def merge(files):
 
 
 def load_corrections(root):
-    return merge({f.name: f.read_text(encoding="utf-8") for f in (Path(root) / FOLDER).glob("*.json")})
+    out = merge({f.name: f.read_text(encoding="utf-8") for f in (Path(root) / FOLDER).glob("*.json")})
+    if "questions" in out:  # not in merge(): older versions of a tree are read with it too
+        raise ValueError("questions are kept in data/questions.json, move them there")
+    return out
 
 
 # ---------- open questions and the facts that answer them ----------
