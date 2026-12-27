@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"  # a new Chronos Timeline can break the timelines without a change here
 
 permissions:
   contents: read
@@ -54,3 +56,26 @@ jobs:
           git add -A
           git -c user.name=ci -c user.email=ci@example.org commit --quiet -m tree
       - uses: ./tools
+
+  # what the other jobs cannot see: that Obsidian would show the timeline and not an empty box
+  timeline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # a fixed version for changes here, the newest one on schedule
+      CHRONOS: ${{ github.event_name == 'schedule' && 'latest/download' || 'download/5.3.0' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Chronos Timeline and a browser
+        run: |
+          mkdir "$RUNNER_TEMP/chronos"
+          for f in main.js styles.css; do
+            curl -sSfL -o "$RUNNER_TEMP/chronos/$f" "https://github.com/clairefro/obsidian-plugin-chronos/releases/$CHRONOS/$f"
+          done
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps --only-shell chromium
+      - name: The timeline of the invented family shows
+        run: |
+          python3 chyi_ty/import_gedcom.py tests/testdata/family.ged "$RUNNER_TEMP/tree"
+          CHYI_TY_VAULT="$RUNNER_TEMP/tree" python3 chyi_ty/build.py
+          node tests/timeline/check.js "$RUNNER_TEMP/tree" "$RUNNER_TEMP/chronos"
