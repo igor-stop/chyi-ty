@@ -1,6 +1,7 @@
 // Films demo.html: frames from Chromium, music from music.py, both joined by ffmpeg.
 //
-//   npm install @fontsource/lora @fontsource/caveat playwright   (anywhere, then point NODE_PATH at it)
+//   npm install @fontsource/{lora,marck-script,bad-script}
+//     tonejs-instrument-{harp,contrabass,guitar-nylon}-mp3 playwright   (anywhere, then point NODE_PATH at it)
 //   node docs/video/render.js [OUT_FOLDER]       the video and the picture for the README
 //   node docs/video/render.js OUT --stills 2,9   only PNG stills at these seconds
 //
@@ -16,14 +17,14 @@ const stills = process.argv[3] === "--stills" ? process.argv[4].split(",").map(N
 
 function fonts() {
   let css = "";
-  for (const [family, pkg, weights] of [["Lora", "lora", [400, 600, 700]], ["Caveat", "caveat", [400]]]) {
+  for (const [family, pkg, weights] of [["Lora", "lora", [400, 600, 700]], ["Marck Script", "marck-script", [400]], ["Bad Script", "bad-script", [400]]]) {
     const dir = path.join(path.dirname(require.resolve(`@fontsource/${pkg}/package.json`)), "files");
     for (const weight of weights)
-      for (const set of ["latin", "cyrillic", "cyrillic-ext"]) {
+      for (const set of ["latin", "cyrillic", "cyrillic-ext"].filter(s => fs.existsSync(path.join(dir, `${pkg}-${s}-${weight}-normal.woff2`)))) {
         const data = fs.readFileSync(path.join(dir, `${pkg}-${set}-${weight}-normal.woff2`)).toString("base64");
         const range = { latin: "U+0000-00FF,U+2000-206F", cyrillic: "U+0400-045F,U+0490-0491,U+2116",
           "cyrillic-ext": "U+0460-048F,U+0492-052F" }[set];
-        css += `@font-face{font-family:${family};font-weight:${weight};unicode-range:${range};` +
+        css += `@font-face{font-family:'${family}';font-weight:${weight};unicode-range:${range};` +
           `src:url(data:font/woff2;base64,${data})}`;
       }
   }
@@ -75,13 +76,15 @@ async function film(browser, from, to, file) {
 
   const list = path.join(out, "parts.txt"), music = path.join(out, "music.wav");
   fs.writeFileSync(list, parts.map(p => `file '${p}'`).join("\n"));
-  execFileSync("python3", [path.join(__dirname, "music.py"), events, music]);
+  const samples = name => path.dirname(require.resolve(`tonejs-instrument-${name}-mp3/package.json`));
+  execFileSync("python3", [path.join(__dirname, "music.py"), events, music,
+    samples("harp"), samples("contrabass"), samples("guitar-nylon")]);
   const video = path.join(out, "demo.mp4");
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", list, "-i", music,
     "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", video]);
 
   // the picture for the README: a few moments of the video, without sound
-  const cuts = [[1.8, 3.8], [8, 10.5], [24.5, 27.5], [31, 33.5], [49, 51.8], [57.5, 60]];
+  const cuts = [[2, 3.9], [8, 10.5], [24.5, 27.5], [31, 33.5], [49.5, 52.8], [57.3, 60]];
   const select = cuts.map(([a, b]) => `between(t,${a},${b})`).join("+");
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", video, "-an", "-vf",
     `select='${select}',setpts=N/FRAME_RATE/TB,fps=12,scale=960:-1:flags=lanczos`,
