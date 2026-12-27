@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import ROOT, Tree, Vault, cr_id
 from corrections import load_corrections, load_verdicts, question_errors, verdict_errors
 from coverage import coverage_errors
+from formats import corrections_errors, places_errors
 from pages import MEDIA_DIRS, MIRROR, ids, links, properties
 
 errors = []
@@ -57,9 +58,10 @@ for name in sorted(set(git_files("--cached", "--others", "--exclude-standard")))
 if errors:
     finish()
 try:
-    load_corrections(ROOT)
+    errors += corrections_errors(load_corrections(ROOT))
 except ValueError as e:
     errors.append(f"data/corrections: {e}")
+errors += places_errors(json.loads((ROOT / "data/places.json").read_text(encoding="utf-8"))["places"])
 if errors:
     finish()
 

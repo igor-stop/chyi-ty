@@ -21,5 +21,5 @@ description: How to look for a person in archives, church registers and online d
   {"log": "Search Log", "verdicts": [{"verdict": "ruled out", "source": "...", "for": ["I133"], "why": "...", "date": "2026-01-31"}]}
   ```
 
-- What records of a village exist goes to `records` of the village in `data/places.json`.
+- What records of a village exist goes to `records` of the village in `data/places.json`; its shape is in the skill about changes.
 - After reading a book or searching its index, add a row to `data/coverage.json`: book, frames, section and years, whom you looked for, result, surnames of the tree seen, leads.

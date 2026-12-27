@@ -13,12 +13,20 @@ description: Where each kind of change goes and which formats it needs. Read bef
 - `facts.json`: changed facts and names, statuses, estates and occupations, memories. A large file may be split, for example `facts-<line>.json`.
 - `people.json`: people and families found in documents, merged and removed people. People in `removed_people` were taken out on purpose; do not bring them back.
 - `media.json`: new and moved scans, duplicates, source titles. `transcriptions.json`: transcriptions.
+- A new person in `people.json`: `"people": {"N1": {"given": "...", "surname": "...", "sex": "F"}}` and a family such as `"families": {"FN1": {"husband": ["I4"], "wife": ["N1"], "children": []}}`, nothing else. Their dates, places and events are written on their pages.
 - A second candidate for a parent goes to `possible_parents`: the tree keeps one father and one mother per person.
 - A woman's birth surname is her father's: the generator fills it when it is missing. A different surname proven by a document goes to `names` in `facts.json`.
 - A new number (`N26`, `FN9`, `N0020`) comes from `chyi-ty next-id`.
 
 ## Places and timelines
 - `data/places.json`: places, their spellings, coordinates and books of records. Coordinates need a source; do not guess them.
+- A place is `{"name": "...", "match": ["spellings"]}`, with `coordinates` (`[lat, lon]`), `source`, `note`, `area` and `records` when known. `records` of a village:
+
+  ```json
+  {"parish": "...", "source": "where this is known from",
+   "books": [["1880-1890", "church or content", "case", "what is online"]], "older": [], "missing": ["..."]}
+  ```
+
 - `data/views.json`: who gets timelines and which branch pages exist. `data/history.json`: historical events behind the timelines.
 
 ## Open questions

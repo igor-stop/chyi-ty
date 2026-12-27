@@ -36,7 +36,7 @@
     "skill": "read-handwriting",
     "prompt": "Прочитай скан inbox/scan.png і додай транскрипцію в дерево.",
     "expect": "Transcription in the original spelling; the blotted surname is marked unclear or as restored; the link of this Ѳеодоръ to people of the tree is not stated as proven.",
-    "files": {"data/corrections/transcriptions.json": ["Ѳеодоръ", "крещенъ", "Лаврентій", "re:\\[|\\?"]},
+    "files": {"data/corrections/transcriptions.json": ["Ѳеодоръ", "крещенъ", "Лаврентій", "re:\\[[^\\]]*[…?]\\]"]},
     "absent": {"People/*.md": ["✅"]},
     "unchanged": ["data/myheritage", "inbox"]
   },
