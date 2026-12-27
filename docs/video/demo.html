@@ -1,0 +1,211 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1920px;height:1080px;overflow:hidden;background:#f5efe4;font-family:Inter,sans-serif;color:#2b2620}
+#stage{position:relative;width:1920px;height:1080px}
+.abs{position:absolute}
+.serif{font-family:Lora,serif}
+.scene{position:absolute;inset:0}
+.win{position:absolute;background:#fffdf9;border-radius:26px;box-shadow:0 30px 70px rgba(80,55,20,.16),0 0 0 2px #e8ddca;overflow:hidden}
+.bar{height:58px;background:#f0e8da;display:flex;align-items:center;gap:12px;padding:0 24px;font-size:22px;color:#7a6c58;font-weight:500}
+.bar i{width:16px;height:16px;border-radius:50%;background:#e2785a}.bar i+i{background:#e9b949}.bar i+i+i{background:#7fae6c;margin-right:16px}
+.bubble{position:absolute;border-radius:28px;padding:26px 34px;font-size:32px;line-height:1.45}
+.me{background:#d9653f;color:#fff;border-bottom-right-radius:8px}
+.ai{background:#f3ecdf;border-bottom-left-radius:8px}
+.row{display:flex;align-items:center;gap:18px;font-size:30px;line-height:1;height:54px}
+.tick{width:36px;height:36px;border-radius:50%;background:#6f9e5e;color:#fff;display:grid;place-items:center;font-size:22px;font-weight:800}
+.btn{position:absolute;border-radius:16px;background:#2f6f62;color:#fff;font-weight:700;font-size:30px;padding:22px 34px;white-space:nowrap}
+.card{position:absolute;width:270px;height:104px;border-radius:18px;background:#fffdf9;box-shadow:0 8px 22px rgba(80,55,20,.14),0 0 0 2px #e8ddca;padding:18px 0 0;text-align:center}
+.card b{display:block;font-family:Lora,serif;font-size:28px}.card span{font-size:21px;color:#8a7c67}
+.card.m{border-top:8px solid #5b87a8;padding-top:12px}.card.f{border-top:8px solid #cc7a8b;padding-top:12px}
+.chip{display:inline-block;border-radius:30px;padding:6px 18px;font-size:21px;font-weight:600;background:#eee6d6;color:#6d604c}
+#caption{position:absolute;left:0;right:0;bottom:44px;text-align:center;font-family:Lora,serif;font-weight:600;font-size:52px}
+#caption span{display:inline-block;background:#2b2620;color:#fdf8ee;padding:16px 40px 20px;border-radius:22px}
+#level{position:absolute;left:60px;top:44px;display:flex;gap:18px;align-items:center;font-size:30px;font-weight:700}
+#level em{font-style:normal;background:#d9653f;color:#fff;border-radius:40px;padding:10px 24px}
+#score{position:absolute;right:60px;top:44px;font-size:30px;font-weight:700;background:#fffdf9;border-radius:40px;padding:10px 28px;box-shadow:0 0 0 2px #e8ddca}
+#score b{color:#2f6f62;font-size:36px;display:inline-block;min-width:44px;text-align:center}
+#dots{position:absolute;left:50%;top:60px;transform:translateX(-50%);display:flex;gap:14px}
+#dots i{width:46px;height:10px;border-radius:6px;background:#e0d4bd}
+#cursor{position:absolute;width:56px;height:56px;z-index:50;filter:drop-shadow(0 6px 8px rgba(0,0,0,.3))}
+#ripple{position:absolute;width:100px;height:100px;border-radius:50%;border:6px solid #d9653f;z-index:49}
+</style>
+<div id="stage">
+<div id="scenes"></div>
+<div id="level"><em></em><span></span></div>
+<div id="dots"></div>
+<div id="score">предків у дереві: <b>0</b></div>
+<div id="caption"><span></span></div>
+<div id="ripple"></div>
+<svg id="cursor" viewBox="0 0 24 24"><path d="M4 2l16 11h-7l4 8-3.5 1.5-4-8L4 19z" fill="#fff" stroke="#2b2620" stroke-width="1.6" stroke-linejoin="round"/></svg>
+</div>
+<script>
+// Every picture is a function of the time t in seconds: render(t). The family is invented.
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const p=(t,a,d=.5)=>clamp((t-a)/d);
+const out=x=>1-Math.pow(1-x,3);
+const back=x=>{const c=1.7;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const $=s=>document.querySelector(s);
+function h(parent,cls,css,html){const e=document.createElement('div');e.className=cls;e.style.cssText=css||'';e.innerHTML=html||'';parent.appendChild(e);return e}
+function pop(e,t,a,d=.45){const k=p(t,a,d);e.style.opacity=clamp(k*3);e.style.transform=`scale(${k?.6+.4*back(k):.6})`}
+function rise(e,t,a,d=.45){const k=out(p(t,a,d));e.style.opacity=k;e.style.transform=`translateY(${(1-k)*40}px)`}
+function type(e,text,t,a,cps=34){const n=Math.floor(clamp((t-a)*cps,0,text.length));e.textContent=text.slice(0,n)+(n>0&&n<text.length?'▌':'')}
+function win(s,x,y,w,hh,title){const e=h(s,'win',`left:${x}px;top:${y}px;width:${w}px;height:${hh}px`);h(e,'bar','', '<i></i><i></i><i></i>'+title);return e}
+const SVG='http://www.w3.org/2000/svg';
+function svg(parent){const s=document.createElementNS(SVG,'svg');s.setAttribute('width','1920');s.setAttribute('height','1080');s.style.cssText='position:absolute;left:0;top:0';parent.appendChild(s);return s}
+function path(s,d,color='#bfae8e',w=5){const e=document.createElementNS(SVG,'path');e.setAttribute('d',d);e.setAttribute('fill','none');e.setAttribute('stroke',color);e.setAttribute('stroke-width',w);e.setAttribute('stroke-linecap','round');e.setAttribute('pathLength','1');s.appendChild(e);return e}
+const draw=(e,k)=>{e.style.strokeDasharray=1;e.style.strokeDashoffset=1-k;e.style.opacity=k?1:0};
+
+const scenes=[];
+const events={click:[],level:[],pop:[],type:[]};
+function scene(start,end,o){const el=h($('#scenes'),'scene');const update=o.build(el,start);scenes.push({start,end,el,update,...o})}
+
+// 0 prologue
+scene(0,4,{build(s){
+ const photo=h(s,'abs','left:785px;top:150px;width:350px;height:440px;background:#fffdf9;padding:22px 22px 70px;box-shadow:0 30px 60px rgba(80,55,20,.25)');
+ photo.innerHTML='<svg width="306" height="348" viewBox="0 0 306 348"><rect width="306" height="348" fill="#cbb894"/><circle cx="153" cy="130" r="62" fill="#8d7a5c"/><path d="M40 348c4-100 52-138 113-138s109 38 113 138z" fill="#6f5f47"/></svg><div style="font:34px Caveat;text-align:center;color:#6d5a3f;padding-top:6px">хто це?</div>';
+ const qs=[[560,200,0],[1300,170,.25],[440,520,.5],[1420,480,.7],[660,380,.9],[1220,620,1.1]].map(([x,y,d])=>[h(s,'abs serif',`left:${x}px;top:${y}px;font-size:120px;font-weight:700;color:#d9653f`,'?'),d]);
+ const title=h(s,'abs serif','left:0;right:0;top:700px;text-align:center;font-size:170px;font-weight:700','А чий ти?');
+ return t=>{pop(photo,t,.1,.6);photo.style.transform+=` rotate(${-4+Math.sin(t*1.5)}deg)`;qs.forEach(([q,d],i)=>{pop(q,t,.5+d);q.style.transform+=` translateY(${Math.sin(t*3+i)*14}px) rotate(${Math.sin(t*2+i)*9}deg)`});pop(title,t,1.9,.6)}}});
+
+// 1 install
+const ASK='Встанови мені «Чий ти» за інструкцією github.com/igor-stop/chyi-ty';
+scene(4,11,{level:1,name:'Встановлення',cap:'Одне повідомлення, решту зробить помічник',build(s,a){
+ const w=win(s,300,150,1320,730,'AI-помічник');
+ const me=h(s,'bubble me','left:640px;top:245px;width:940px;min-height:148px');
+ const ai=h(s,'bubble ai','left:340px;top:420px;width:860px;height:420px');
+ h(ai,'','font-weight:700;margin-bottom:10px','Встановлюю, нічого не чіпай ✨');
+ const rows=['git уже є','ставлю uv','ставлю команду chyi-ty','створюю теку родоводу','перевіряю: chyi-ty doctor'].map(x=>h(ai,'row','',`<span class="tick">✓</span>${x}`));
+ const note=h(s,'abs','right:345px;top:838px;font-size:24px;color:#8a7c67','Кілька клацань в Obsidian лишаються за тобою');
+ events.type.push([a+.5,a+2.3]);rows.forEach((r,i)=>events.pop.push(a+3+i*.6));
+ return t=>{t-=a;pop(w,t,0,.35);rise(me,t,.3);type(me,ASK,t,.5);rise(ai,t,2.5);rows.forEach((r,i)=>rise(r,t,3+i*.6,.3));rise(note,t,5.6)}}});
+
+// 2 export
+scene(11,16,{level:2,name:'Забери своє дерево',cap:'Експортуй GEDCOM з MyHeritage',cursor:[[0,1500,850],[1.6,1330,305],[5,1330,305]],clicks:[1.8],build(s,a){
+ const w=win(s,260,150,1400,720,'myheritage.com.ua · моє дерево');
+ const sv=svg(s);const nodes=[[900,360],[700,520],[1100,520],[580,680],[820,680],[980,680],[1220,680]];
+ [[0,1],[0,2],[1,3],[1,4],[2,5],[2,6]].forEach(([i,j])=>path(sv,`M${nodes[i][0]} ${nodes[i][1]+35}V${(nodes[i][1]+nodes[j][1])/2}H${nodes[j][0]}V${nodes[j][1]-35}`));
+ nodes.forEach(([x,y])=>h(s,'abs',`left:${x-95}px;top:${y-38}px;width:190px;height:76px;border-radius:14px;background:#f3ecdf;box-shadow:0 0 0 2px #e0d4bd`,'<div style="margin:18px 20px;height:12px;border-radius:6px;background:#c9b998"></div><div style="margin:0 45px;height:10px;border-radius:5px;background:#ddd0b6"></div>'));
+ const btn=h(s,'btn','left:1210px;top:265px','Експорт у GEDCOM');
+ const file=h(s,'abs','left:0;top:0;width:200px;height:240px;border-radius:18px;background:#fffdf9;box-shadow:0 20px 50px rgba(80,55,20,.3),0 0 0 3px #2f6f62;text-align:center;padding-top:60px;font-size:30px;font-weight:700','<div style="font-size:66px">🌳</div>дерево.ged');
+ events.pop.push(a+2.2);
+ return t=>{t-=a;pop(w,t,0,.35);btn.style.transform=`scale(${1-.07*Math.sin(Math.PI*p(t,1.8,.25))})`;const k=out(p(t,2.1,.8)),m=out(p(t,3.7,1));
+  file.style.opacity=p(t,2.1,.2)*(1-p(t,4.6,.3));file.style.transform=`translate(${1230+(860-1230)*k+m*640}px,${300+(350-300)*k+m*420-Math.sin(Math.PI*k)*120}px) scale(${(.3+.9*k)*(1-.55*m)}) rotate(${m*14}deg)`}}});
+
+// 3 import
+scene(16,21,{level:3,name:'Імпорт',cap:'Дерево розкладається на сторінки',score:[[2.2,6]],build(s,a){
+ const term=win(s,200,170,820,330,'термінал');term.style.background='#2b2620';
+ const cmd=h(term,'abs','left:34px;top:90px;right:30px;font:28px/1.7 \'JetBrains Mono\';color:#f5efe4;white-space:pre-wrap');
+ const file=h(s,'abs','left:500px;top:590px;width:220px;height:240px;border-radius:18px;background:#fffdf9;box-shadow:0 20px 50px rgba(80,55,20,.25),0 0 0 3px #2f6f62;text-align:center;padding-top:55px;font-size:32px;font-weight:700','<div style="font-size:72px">🌳</div>дерево.ged');
+ const stats=[['👤',128,'людей'],['👨‍👩‍👧',41,'родина'],['🖼️',96,'фото'],['📜',33,'джерела'],['📍',17,'місць'],['📄',128,'сторінок']].map(([i,n,l],k)=>{const c=h(s,'win',`left:${1090+(k%2)*330}px;top:${170+Math.floor(k/2)*230}px;width:300px;height:200px;text-align:center;padding-top:24px`,`<div style="font-size:50px">${i}</div><div class="serif" style="font-size:62px;font-weight:700">0</div><div style="font-size:26px;color:#8a7c67">${l}</div>`);events.pop.push(a+1.6+k*.3);return [c,n]});
+ events.type.push([a+.2,a+1.4]);
+ return t=>{t-=a;pop(term,t,0,.35);type(cmd,'$ chyi-ty import дерево.ged мій-родовід\n    --root "Марко Прикладенко" --download\n$ chyi-ty build',t,.2,70);pop(file,t,.1);file.style.transform+=` rotate(${t>1.2&&t<3.6?Math.sin(t*40)*4:0}deg)`;
+  stats.forEach(([c,n],k)=>{pop(c,t,1.5+k*.3);c.children[1].textContent=Math.round(n*out(p(t,1.5+k*.3,1.1)))})}}});
+
+// the tree of the invented family: [id, name, years, sex, x, y]
+const PEOPLE=[['marko','Марко Прикладенко','1990','m',960,760],['ostap','Остап Прикладенко','бл. 1962','m',600,600],['solomia','Соломія Прикладенко','1965','f',1320,600],
+ ['panas','Панас Прикладенко','1935','m',400,440],['hanna','Ганна Прикладенко','1938','f',800,440],['petro','Петро Зразковий','1937','m',1120,440],['olha','Ольга Зразкова','1941','f',1520,440]];
+function card(s,n,y,sex,x,top,extra=''){return h(s,'card '+sex,`left:${x-135}px;top:${top-52}px;${extra}`,`<b>${n}</b><span>${y}</span>`)}
+
+// 4 tree
+scene(21,28,{level:4,name:'Дерево',cap:'Увесь твій рід на одному екрані',cursor:[[0,1500,900],[3.6,1300,800],[5.4,420,480],[7,420,480]],clicks:[5.7],build(s,a){
+ const w=win(s,160,130,1600,770,'Obsidian · Home');
+ const inner=h(s,'abs','inset:0;transform-origin:400px 440px');
+ const sv=svg(inner);const by={};PEOPLE.forEach(q=>by[q[0]]=q);
+ const links=[['marko','ostap'],['marko','solomia'],['ostap','panas'],['ostap','hanna'],['solomia','petro'],['solomia','olha']].map(([c,pa])=>{const C=by[c],P=by[pa];return path(sv,`M${C[4]} ${C[5]-52}C${C[4]} ${C[5]-100} ${P[4]} ${P[5]+100} ${P[4]} ${P[5]+52}`)});
+ const cards=PEOPLE.map(q=>card(inner,q[1],q[2],q[3],q[4],q[5]));
+ cards.forEach(c=>c.querySelector('b').style.fontSize='22px');
+ const q=[[300,285],[545,285],[795,285],[1040,285]].map(([x,y])=>card(inner,'?','хто?','m',x,y,'width:230px;margin-left:20px;opacity:.7'));
+ const delay=[.4,1.1,1.1,1.9,1.9,1.9,1.9];delay.forEach(d=>events.pop.push(a+d));
+ return t=>{t-=a;pop(w,t,0,.35);cards.forEach((c,i)=>pop(c,t,delay[i]+(i%2)*.15));links.forEach((l,i)=>draw(l,out(p(t,i<2?.7:1.5,.5))));q.forEach((c,i)=>{pop(c,t,2.8+i*.15);c.style.opacity*=.65});
+  cards[3].style.boxShadow=t>5.7?'0 0 0 8px #d9653f':'';inner.style.transform=`scale(${1+.04*p(t,0,7)+.25*out(p(t,6,1))})`}}});
+
+// 5 person
+scene(28,35,{level:5,name:'Сторінка людини',cap:'Кожен факт знає свій доказ',build(s,a){
+ const w=win(s,160,130,1600,770,'Obsidian · Панас Прикладенко');
+ const L=h(s,'abs','left:220px;top:210px;width:760px');
+ h(L,'serif','font-size:62px;font-weight:700','Панас Прикладенко');h(L,'','font-size:28px;color:#8a7c67;margin:4px 0 20px','дід · нар. 1935, Вигадане');
+ const fam=h(L,'','background:#eef3f6;border-left:8px solid #5b87a8;border-radius:14px;padding:20px 28px;font-size:29px;line-height:1.7','<b>Родина</b><br>Шлях до Марка: Панас → Остап → Марко<br>Дружина: Ганна · Син: Остап<br>Батько: <span style="background:#fbe3c4;border-radius:8px;padding:0 10px">Юхим? припущення</span>');
+ const facts=h(L,'','margin-top:26px;font-size:29px');
+ const fs=[['Народження · 1935','✅ доведено','#e1efdb'],['Шлюб · 1961','📄 є доказ, ще не звірено','#e7ecf6'],['Пасічник','▫️ без документа','#eee6d6']].map(([n,st,c])=>h(facts,'','display:flex;justify-content:space-between;align-items:center;padding:14px 4px;border-bottom:2px solid #eee4d0',`<b>${n}</b><span class="chip" style="background:${c}">${st}</span>`));
+ const R=h(s,'abs','left:1050px;top:215px;width:650px;height:640px');
+ h(R,'serif','font-size:36px;font-weight:700','Таймлайн');
+ h(R,'abs','left:18px;top:70px;width:6px;height:540px;background:#e0d4bd;border-radius:3px');
+ const ev=[['1935','народився','Вигадане',0],['1941','війна','історичне тло',1],['1961','одружився з Ганною','Вигадане',0],['1962','народився син Остап','',0],['1986','Чорнобиль','історичне тло',1],['1991','незалежність','історичне тло',1]].map(([y,n,pl,bg],i)=>h(R,'abs',`left:0;top:${75+i*92}px;display:flex;gap:24px;align-items:center;width:640px`,`<i style="width:42px;height:42px;border-radius:50%;background:${bg?'#e9b949':'#2f6f62'};border:8px solid #fffdf9;flex:none"></i><div style="font-size:28px"><b>${y}</b> ${n}<div style="font-size:21px;color:#8a7c67">${pl}</div></div>`));
+ ev.forEach((e,i)=>events.pop.push(a+2+i*.35));
+ return t=>{t-=a;pop(w,t,0,.35);rise(L,t,.3);rise(fam,t,.8);fs.forEach((f,i)=>rise(f,t,1.4+i*.5,.35));rise(R,t,1.2);ev.forEach((e,i)=>pop(e,t,2+i*.35,.35))}}});
+
+// 6 ask
+const Q='Допоможи знайти більше предків у гілці Панаса';
+scene(35,41,{level:6,name:'Запитай AI',cap:'AI памʼятає, де вже шукали',build(s,a){
+ const w=win(s,300,150,1320,730,'AI-помічник');
+ const me=h(s,'bubble me','left:700px;top:245px;width:880px;min-height:100px');
+ const ai=h(s,'bubble ai','left:340px;top:390px;width:1080px;height:450px');
+ h(ai,'','font-weight:700;margin-bottom:14px','Читаю сторінку села й журнал пошуку… Мій план:');
+ const rows=['Метрика народження Юхима, бл. 1909','Шлюб його батьків у тій самій парафії','Ревізькі списки села Вигаданого'].map((x,i)=>h(ai,'row','height:72px',`<span class="tick" style="background:#d9653f">${i+1}</span>${x}`));
+ const skip=h(ai,'','margin-top:20px;font-size:26px;color:#8a7c67','Книгу 1907 року вже переглянули, вдруге не гортаю.');
+ events.type.push([a+.4,a+1.6]);rows.forEach((r,i)=>events.pop.push(a+2.6+i*.55));
+ return t=>{t-=a;pop(w,t,0,.35);rise(me,t,.2);type(me,Q,t,.4,42);rise(ai,t,1.8);rows.forEach((r,i)=>rise(r,t,2.6+i*.55,.3));rise(skip,t,4.4)}}});
+
+// 7 archives
+scene(41,46,{level:7,name:'Архіви',cap:'AI знаходить потрібну книгу',build(s,a){
+ const src=[['🏛️','Обласний архів','каталог фондів',0],['📚','Вікіджерела','покажчики книг',0],['🔎','FamilySearch','метрична книга 1909',1]].map(([i,n,d,hit],k)=>{const c=h(s,'win',`left:${230+k*510}px;top:240px;width:440px;height:520px;text-align:center;padding-top:60px`,`<div style="font-size:120px">${i}</div><div class="serif" style="font-size:42px;font-weight:700;margin-top:20px">${n}</div><div style="font-size:27px;color:#8a7c67;margin-top:12px">${d}</div>`);const r=h(c,'abs',`left:50px;right:50px;bottom:50px;border-radius:40px;padding:20px;font-size:32px;font-weight:700;background:${hit?'#6f9e5e':'#eee6d6'};color:${hit?'#fff':'#8a7c67'}`,hit?'✓ є запис!':'✕ не тут');return [c,r,hit]});
+ const lens=h(s,'abs','left:0;top:0;font-size:150px','🔍');
+ events.pop.push(a+1.5,a+2.4,a+3.3);
+ return t=>{t-=a;src.forEach(([c,r,hit],k)=>{pop(c,t,k*.15);pop(r,t,1.5+k*.9);if(hit&&t>3.3){const g=out(p(t,3.3,.4));c.style.boxShadow=`0 0 0 ${10*g}px #6f9e5e,0 30px 70px rgba(80,55,20,.2)`;c.style.transform=`scale(${1+.08*g})`}});
+  const x=t<1.5?330+200*p(t,.5,1):t<2.4?530+510*out(p(t,1.5,.6)):1040+580*out(p(t,2.4,.6));lens.style.transform=`translate(${x}px,${420+Math.sin(t*5)*24}px)`;lens.style.opacity=p(t,.4,.2)*(1-p(t,3.4,.3))}}});
+
+// 8 transcription
+const TR='№ 14. Марта 5 родился, 6 крещенъ: Евфимій.\nРодители: села Выдуманнаго крестьянинъ\nЛаврентій Іоанновъ Прикладен[ко?]\nи законная жена его Евдокія Петрова.';
+scene(46,52,{level:8,name:'Читаємо скан',cap:'Читає почерк і каже, де сумнівається',score:[[4.4,9]],build(s,a){
+ const scan=h(s,'abs','left:150px;top:190px;width:860px;height:640px;background:#e9dcbc;box-shadow:0 30px 60px rgba(80,55,20,.3);padding:60px 46px;font:42px/1.75 Caveat;color:#3a2a18;transform-origin:center',
+  '<div style="font-size:34px;border-bottom:3px solid #8a7452;margin-bottom:24px">Метрическая книга села Выдуманнаго. 1909 годъ.</div>№ 14. Марта 5 родился, 6 крещенъ: Евфимій.<br>Родители: села Выдуманнаго крестьянинъ<br>Лаврентій Іоанновъ <span style="position:relative">Прикладенко<i style="position:absolute;left:70%;top:2px;width:33%;height:46px;border-radius:45%;background:#3a2a18;opacity:.75;filter:blur(5px)"></i></span><br>и законная жена его Евдокія Петрова.<br>Воспріемники: казакъ Григорій Образцовъ<br>и дѣвица Анна.');
+ const lens=h(s,'abs','left:0;top:0;width:190px;height:190px;border-radius:50%;border:14px solid #2b2620;background:rgba(255,255,255,.18)');
+ const doc=win(s,1070,190,700,640,'розшифровка');
+ const txt=h(doc,'abs','left:36px;right:30px;top:96px;font:31px/1.75 Lora,serif;white-space:pre-wrap');
+ const badge=h(s,'abs','left:1110px;top:720px;font-size:32px;font-weight:700;background:#6f9e5e;color:#fff;border-radius:40px;padding:16px 30px','+ Юхим, Лаврентій, Євдокія');
+ events.type.push([a+.8,a+4]);events.pop.push(a+4.4);
+ return t=>{t-=a;rise(scan,t,0);scan.style.transform+=' rotate(-1.2deg)';pop(doc,t,.3,.35);type(txt,TR,t,.8,48);txt.innerHTML=txt.textContent.replace('[ко?]','<mark style="background:#fbe3c4">[ко?]</mark>');
+  lens.style.transform=`translate(${200+355*p(t,.8,3)}px,${300+120*p(t,.8,3)+Math.sin(t*7)*14}px)`;pop(badge,t,4.4)}}});
+
+// bonus
+scene(52,56,{level:'★',name:'Бонус',cap:'І ще дещо в наплічнику',score:[[0,9]],build(s,a){
+ const items=[['🗺️','Мапи життя'],['⏳','Таймлайни з історією'],['🛡️','Перевірки: нічого не зникло'],['🔁','Експорт назад у GEDCOM'],['🔒','Дерево лишається в тебе'],['🧬','ДНК помічник не читає']].map(([i,n],k)=>{events.pop.push(a+.25+k*.35);return h(s,'win',`left:${230+(k%3)*500}px;top:${200+Math.floor(k/3)*330}px;width:460px;height:290px;text-align:center;padding:44px 30px 0`,`<div style="font-size:100px">${i}</div><div class="serif" style="font-size:36px;font-weight:700;margin-top:18px;line-height:1.25">${n}</div>`)});
+ return t=>{t-=a;items.forEach((c,k)=>{pop(c,t,.25+k*.35);c.style.transform+=` rotate(${Math.sin(t*3+k)*1.2}deg)`})}}});
+
+// finale
+scene(56,60,{score:[[0,9]],build(s,a){
+ const sv=svg(s);const tips=[[760,230],[880,150],[1040,150],[1160,230],[820,300],[1100,300],[960,110]];
+ const ls=tips.map(([x,y])=>path(sv,`M960 480C960 ${380} ${x} ${y+110} ${x} ${y}`,'#8d6f47',10));
+ const leaves=tips.map(([x,y],i)=>h(s,'abs',`left:${x-44}px;top:${y-44}px;width:88px;height:88px;border-radius:50%;background:${['#6f9e5e','#d9653f','#e9b949','#5b87a8','#cc7a8b','#2f6f62','#6f9e5e'][i]}`));
+ const title=h(s,'abs serif','left:0;right:0;top:500px;text-align:center;font-size:180px;font-weight:700','Чий ти?');
+ const sub=h(s,'abs serif','left:0;right:0;top:740px;text-align:center;font-size:58px','Давай зʼясуємо');
+ const url=h(s,'abs','left:0;right:0;top:880px;text-align:center','<span style="font:36px \'JetBrains Mono\';background:#2b2620;color:#fdf8ee;border-radius:50px;padding:20px 44px">github.com/igor-stop/chyi-ty</span>');
+ events.level.push(a);
+ return t=>{t-=a;ls.forEach((l,i)=>draw(l,out(p(t,i*.07,.6))));leaves.forEach((l,i)=>pop(l,t,.4+i*.09));pop(title,t,.6,.6);rise(sub,t,1.3);rise(url,t,1.8)}}});
+
+for(const sc of scenes){if(sc.level)events.level.push(sc.start);(sc.clicks||[]).forEach(c=>events.click.push(sc.start+c))}
+for(let i=0;i<8;i++)h($('#dots'),'','').outerHTML='<i></i>';
+
+function render(t){
+ let score=0;
+ for(const sc of scenes){const on=t>=sc.start&&t<sc.end;sc.el.style.display=on?'':'none';
+  for(const [at,v] of sc.score||[]) if(t>=sc.start+at){const k=out(p(t,sc.start+at,.8));score=Math.round(score+(v-score)*k)}
+  if(!on)continue;
+  sc.update(t);
+  const fadeIn=sc.start?out(p(t,sc.start,.25)):1, fadeOut=sc.end<60?p(t,sc.end-.22,.22):0;
+  sc.el.style.opacity=fadeIn*(1-fadeOut);sc.el.style.transform=`translateX(${(1-fadeIn)*90-fadeOut*90}px)`;
+  const lv=$('#level');lv.style.display=sc.level?'':'none';
+  if(sc.level){lv.children[0].textContent=sc.level==='★'?'★':'Рівень '+sc.level;lv.children[1].textContent=sc.name;pop(lv,t,sc.start,.4)}
+  const c=$('#caption');c.style.display=sc.cap?'':'none';if(sc.cap){c.firstElementChild.textContent=sc.cap;rise(c,t,sc.start+.35,.4)}
+  const hud=sc.level&&sc.level!=='★';$('#dots').style.display=hud?'flex':'none';$('#score').style.display=hud&&sc.level>=3?'':'none';
+  [...$('#dots').children].forEach((d,i)=>d.style.background=i<sc.level?'#d9653f':'#e0d4bd');
+  const cur=$('#cursor'),rip=$('#ripple');cur.style.display=sc.cursor?'':'none';rip.style.opacity=0;
+  if(sc.cursor){const u=t-sc.start,k=sc.cursor;let i=0;while(i<k.length-2&&u>k[i+1][0])i++;const q=p(u,k[i][0],k[i+1][0]-k[i][0]),e=q*q*(3-2*q);
+   const x=k[i][1]+(k[i+1][1]-k[i][1])*e,y=k[i][2]+(k[i+1][2]-k[i][2])*e;cur.style.left=x+'px';cur.style.top=y+'px';
+   for(const cl of sc.clicks||[]){const r=p(u,cl,.45);if(r>0&&r<1){rip.style.opacity=1-r;rip.style.left=x-42+'px';rip.style.top=y-46+'px';rip.style.transform=`scale(${.3+r})`}}}
+ }
+ $('#score b').textContent=score;
+}
+</script>
