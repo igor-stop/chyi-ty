@@ -1,4 +1,7 @@
-const { Plugin, MarkdownRenderChild, MarkdownRenderer } = require("obsidian");
+const { MarkdownRenderChild, MarkdownRenderer, MarkdownView, Notice, Plugin, WorkspaceLeaf } = require("obsidian");
+
+const CHARTED = "charted-roots";
+const CHARTED_VIEW = "canvas-roots-family-chart";
 
 // Obsidian loads a plugin without a module folder of its own, so history.js is read and run here.
 // Chronos (5.3.0) can leave a timeline that has a default view drawn but hidden until its width changes:
@@ -35,5 +38,85 @@ module.exports = class ChyiTyTimeline extends Plugin {
       await MarkdownRenderer.render(this.app, block, el, context.sourcePath, child);
       reveal(el, child);
     });
+    await this.loadChart();
+  }
+
+  // The family tree is drawn by the plugin Charted Roots, which can only show it in a tab of its own.
+  // Here it gets into a page as a ```charted-roots``` block, and a button at the top of every page opens it.
+  async loadChart() {
+    const { root } = JSON.parse(await this.app.vault.adapter.read("chyi-ty.json"));
+    this.rootId = root && root.id;
+
+    this.registerMarkdownCodeBlockProcessor(CHARTED, (source, el, context) => {
+      const child = new MarkdownRenderChild(el);
+      context.addChild(child);
+      el.addClass("chyi-ty-charted");
+      this.app.workspace.onLayoutReady(() => {
+        const timer = window.setTimeout(() => this.showChart(el, child, context.sourcePath), 300);
+        child.register(() => window.clearTimeout(timer));
+      });
+    });
+
+    const buttons = new WeakSet();
+    const addButtons = () => this.app.workspace.iterateAllLeaves(({ view }) => {
+      if (!(view instanceof MarkdownView) || buttons.has(view)) return;
+      buttons.add(view);
+      const button = view.addAction("git-fork", "Показати в дереві", () => this.openChart(view.file));
+      this.register(() => button.remove());
+    });
+    this.app.workspace.onLayoutReady(addButtons);
+    this.registerEvent(this.app.workspace.on("layout-change", addButtons));
+  }
+
+  // The view of Charted Roots gets a leaf that stands in the page and not among the tabs.
+  async showChart(el, child, path) {
+    if (!this.app.plugins.plugins[CHARTED]) {
+      el.addClass("is-missing");
+      el.setText("Щоб побачити дерево, встанови й увімкни плагін Charted Roots.");
+      return;
+    }
+    const leaf = new WorkspaceLeaf(this.app);
+    child.register(() => {
+      leaf.detach();
+      leaf.containerEl.remove();
+    });
+    el.appendChild(leaf.containerEl);
+    await leaf.setViewState({
+      type: CHARTED_VIEW,
+      state: { rootPersonId: this.personOf(path), ancestryDepth: 3, progenyDepth: 2 },
+    });
+    // The chart keeps its size when the window changes, so it is fitted again.
+    let width = el.clientWidth;
+    let timer;
+    const resize = new ResizeObserver(() => {
+      if (!el.clientWidth || el.clientWidth === width) return;
+      width = el.clientWidth;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => leaf.view.fitToView && leaf.view.fitToView(), 300);
+    });
+    resize.observe(el);
+    child.register(() => {
+      resize.disconnect();
+      window.clearTimeout(timer);
+    });
+  }
+
+  openChart(file) {
+    const charted = this.app.plugins.plugins[CHARTED];
+    if (charted) charted.activateFamilyChartView(this.personOf(file ? file.path : ""));
+    else new Notice("Щоб побачити дерево, встанови й увімкни плагін Charted Roots.");
+  }
+
+  // cr_id of the person of a page; on other pages, of the person the tree is built for
+  personOf(path) {
+    const properties = (file) => (this.app.metadataCache.getFileCache(file) || {}).frontmatter || {};
+    const files = this.app.vault.getMarkdownFiles();
+    const page = files.find((file) => file.path === path);
+    if (page && properties(page).cr_type === "person") return String(properties(page).cr_id);
+    for (const file of files) {
+      const { cr_id: id, myheritage_id: other } = properties(file);
+      if (id && (id === this.rootId || other === this.rootId)) return String(id);
+    }
+    return undefined;
   }
 };

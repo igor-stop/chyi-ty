@@ -48,7 +48,7 @@ The person does this; give one item at a time.
 
 1. Open folder as vault, choose the folder, open `Home`.
 2. Settings > Community plugins > Turn on community plugins.
-3. Browse: install and enable Chronos Timeline and Maps.
+3. Browse: install and enable Chronos Timeline, Maps and Charted Roots. In the settings of Charted Roots turn off "Sync on file modify": it rewrites the relationships on the pages.
 4. In the list of installed plugins enable Chyi Ty Timeline.
 5. Settings > Appearance > CSS snippets: turn on `timeline`.
 

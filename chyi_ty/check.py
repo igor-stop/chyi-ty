@@ -67,13 +67,12 @@ if errors:
 
 pages = {f: f.read_text(encoding="utf-8") for d in ("People", "Sources", "Places", "Branches", "Search Log") for f in (ROOT / d).glob("**/*.md")}
 pages.update({f: f.read_text(encoding="utf-8") for f in ROOT.glob("*.md")})
-canvas = ROOT / "Ancestor Tree.canvas"
 files = {f.relative_to(ROOT) for f in ROOT.rglob("*") if f.is_file() and ".git" not in f.parts}
 # CI does not download the pictures: git marks files left out of a sparse checkout with S
 files |= {Path(x[2:]) for x in git_files("-t") if x.startswith("S ")}
 known = {f.stem for f in pages} | {f.name for f in files}
 
-for f, text in {**pages, canvas: canvas.read_text(encoding="utf-8")}.items():
+for f, text in pages.items():
     if f.name in ("README.md", "CLAUDE.md", "AGENTS.md"):
         continue
     for target in re.findall(r"\[\[([^\]|#\\]+)", text):
