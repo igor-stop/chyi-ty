@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 """Start a new family tree from a GEDCOM file of any genealogy program or site.
 
-    chyi-ty import FILE.ged NEW_FOLDER [--root ID] [--media FOLDER]
+    chyi-ty import FILE.ged NEW_FOLDER [--root ID] [--media FOLDER] [--download]
     cd NEW_FOLDER && chyi-ty build
 
 NEW_FOLDER gets data/ in the format the tools read, chyi-ty.json, the pictures the GEDCOM points to
-and a page for every source record. A folder that already holds a tree is never touched.
+and a page for every source record. Other people's trees (Smart Matching, FamilySearch Family Tree and the
+like) are not evidence: they are listed in "Other Trees.md" instead of becoming sources. A folder that already holds a tree is never touched.
 
 --root   whom the tree is for: a record number (I1) or a name as written in the file. Default: the first person.
---media  where the pictures are, when they are not next to the GEDCOM. Nothing is downloaded:
-         a picture given as a web link stays a link.
+--root-genitive  the root's given name in the genitive, for "Шлях до …" on the pages.
+--media  where the pictures are, when they are not next to the GEDCOM. A picture given as a web link is
+         found there by its MyHeritage number (_PHOTO_RIN), for example P500001.jpg.
+--download  fetch the pictures given as web links. Without it they stay links. The links of MyHeritage
+         expire, so do it soon after the export.
 
 Nothing is dropped silently: what has no place of its own is kept as a note, and the report counts it.
 """
-import argparse, hashlib, json, re, shutil, subprocess, sys, uuid
+import argparse, hashlib, html, json, re, shutil, subprocess, sys, tempfile, uuid
+import http.client, urllib.request
 from collections import Counter, OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -34,6 +40,16 @@ OTHER_EVENTS = {  # GEDCOM events without a type of their own here: the name sho
     "ORDN": "Висвячення", "PROB": "Затвердження заповіту", "PROP": "Майно", "RETI": "Вихід на пенсію",
     "TITL": "Звання", "WILL": "Заповіт",
 }
+# names of events that MyHeritage writes in English
+EVENT_NAMES = {
+    "Military Service": "Військова служба", "Military Award": "Військова нагорода",
+    "Military Discharge": "Звільнення з війська", "Funeral": "Похорон", "Comment": "Коментар",
+    "MARR": "Шлюб", "MYHERITAGE:REL_OTHER": "Інший звʼязок",
+}
+TREE_TYPES = {"Smart Matching", "Discovery"}  # _TYPE of a MyHeritage source that is somebody else's tree
+TREE_TITLES = ("FamilySearch Family Tree", "Geni World Family Tree")
+BOILERPLATE = r"(Додано|Особа додана|Added via)[^\n<]{0,30}(Smart Match|Person Discovery)"
+MAX_DOWNLOAD = 100 * 1024 * 1024
 # record numbers and change dates of the program that made the file
 BOOKKEEPING = {"RIN", "REFN", "_UID", "UID", "CHAN", "_UPD", "_CHANGE", "RFN", "AFN"}
 
@@ -109,6 +125,69 @@ def gedcom_date(s):
     return s
 
 
+def plain_text(s):
+    """A note written as HTML, as plain text. Some text is escaped twice: &amp;lt;br&amp;gt;."""
+    seen = None
+    while s != seen:  # only entities closed by ";", so that "&copy=1" in a link stays
+        seen, s = s, re.sub(r"&(#\d+|#x[0-9a-fA-F]+|\w+);", lambda m: html.unescape(m[0]), s)
+    if not re.search(r"</?(p|br|a|span|div|b|i|u|em|strong|font|ul|ol|li|h[1-6])\b[^<>]*>", s, re.I):
+        return s.replace("\xa0", " ")
+    def anchor(m):
+        url, text = m[2], m[3].strip()
+        return url if not text or text == url else f"{text} ({url})"
+    s = re.sub(r"""<a\b[^<>]*?href=(["'])(.*?)\1[^<>]*>(.*?)</a>""", anchor, s, flags=re.I | re.S)
+    s = re.sub(r"\s*<br\b[^<>]*>[ \t]*\n?", "\n", s, flags=re.I)
+    s = re.sub(r"<li\b[^<>]*>", "\n- ", s, flags=re.I)
+    s = re.sub(r"</?(p|div|ul|ol|h[1-6])\b[^<>]*>", "\n\n", s, flags=re.I)
+    s = re.sub(r"</?(a|span|b|i|u|em|strong|font|li)\b[^<>]*>", "", s, flags=re.I).replace("\xa0", " ")
+    s = re.sub(r"[ \t]*\n[ \t]*", "\n", s)
+    return re.sub(r"\n{3,}", "\n\n", s).strip()
+
+
+def clean_notes(node):
+    if node.tag in ("NOTE", "TEXT"):
+        node.value = plain_text(node.value)
+    for c in node.children:
+        clean_notes(c)
+
+
+# ---------- pictures on the web ----------
+
+def is_link(value):
+    return bool(re.match(r"https?://", value))
+
+
+def file_names(obje, url):
+    """Names a picture given as a link may have as a file: the MyHeritage number and the format."""
+    number = re.sub(r"^MH:", "", obje.get("_PHOTO_RIN").strip())
+    if not re.fullmatch(r"[NP]\d+", number):
+        number = "web-" + hashlib.md5(url.encode()).hexdigest()[:12]
+    file = next(iter(obje.all("FILE")), None)
+    form = (obje.get("FORM") or (file.get("FORM") if file else "")).lower()
+    if form not in PICTURES:
+        form = Path(url.split("?")[0]).suffix[1:].lower()
+    forms = [form] if form in PICTURES else sorted(PICTURES)
+    if form in ("jpg", "jpeg"):
+        forms = ["jpg", "jpeg"]
+    return [f"{number}.{f}" for f in forms]
+
+
+def fetch(url, target):
+    """Save one picture; False when the link does not give one (an expired link gives a page or an error)."""
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "chyi-ty"})
+        with urllib.request.urlopen(request, timeout=60) as r:
+            if r.headers.get_content_type() == "text/html":
+                return False
+            data = r.read(MAX_DOWNLOAD + 1)
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    if not data or len(data) > MAX_DOWNLOAD:
+        return False
+    target.write_bytes(data)
+    return True
+
+
 # ---------- conversion ----------
 
 class Import:
@@ -123,6 +202,11 @@ class Import:
         self.kept_as_notes, self.missing, self.links = Counter(), [], []
         self.fix = dict(possible_parents={}, questions={})
         self.by_digest = {}
+        self.downloaded, self.cutouts = {}, {}  # link → file, number of a cutout → number of the whole photo
+        self.trees = OrderedDict()  # (title, author) of another tree → {person or family: what was taken}
+        if not self.own:
+            for r in self.records:
+                clean_notes(r)
         self.source_pages = OrderedDict()  # record number → page
 
     def number(self, xref):
@@ -156,6 +240,35 @@ class Import:
 
     # pictures
 
+    def local_copy(self, obje, url):
+        """The file of a linked picture, when the folders already have it under its MyHeritage number."""
+        for name in file_names(obje, url):
+            for candidate in (name, f"media/{name}"):
+                if found := self.find_file(candidate):
+                    return found
+        return None
+
+    def download(self, folder):
+        """Fetch every linked picture that the folders do not have. Returns the number of links that failed."""
+        wanted = {}
+
+        def walk(node):
+            if node.tag == "OBJE" and not pointer(node.value):
+                file = next(iter(node.all("FILE")), None)
+                url = file.value if file else node.value
+                if is_link(url) and not self.local_copy(node, url):
+                    wanted[url] = Path(folder) / file_names(node, url)[0]
+            for c in node.children:
+                walk(c)
+        for r in self.records:
+            walk(r)
+        print(f"downloading {len(wanted)} pictures", flush=True)
+        with ThreadPoolExecutor(8) as pool:
+            for url, ok in zip(wanted, pool.map(fetch, wanted, wanted.values())):
+                if ok:
+                    self.downloaded[url] = wanted[url]
+        return len(wanted) - len(self.downloaded)
+
     def find_file(self, value):
         value = value.replace("\\", "/")
         tail = re.sub(r"^([A-Za-z]:|/|\.\./|\./)+", "", value)
@@ -179,11 +292,14 @@ class Import:
         title = obje.get("TITL") or (file.get("TITL") if file else "") or None
         if not value:
             return None
-        if re.match(r"https?://", value):
-            self.links.append(value)
-            notes.append(f"{title or 'Файл'}: {value}")
-            return None
-        found = self.find_file(value)
+        if is_link(value):
+            found = self.local_copy(obje, value) or self.downloaded.get(value)
+            if not found:
+                self.links.append(value)
+                notes.append(f"{title or 'Файл'}: {value}")
+                return None
+        else:
+            found = self.find_file(value)
         if not found:
             self.missing.append(value)
             notes.append(f"Файл, якого немає: {Path(value.replace(chr(92), '/')).name}" + (f" ({title})" if title else ""))
@@ -207,6 +323,8 @@ class Import:
             info["title"] = title
             if not self.own:  # shown under the picture; our export already has its captions in the text
                 info["caption"] = title
+        if whole := re.sub(r"^MH:", "", obje.get("_PARENTRIN").strip()):
+            self.cutouts[m] = whole
         return m
 
     def use(self, m, owner, event=None, primary=False):
@@ -249,9 +367,25 @@ class Import:
         self.source_pages[xref] = page
         return page
 
-    def citation(self, node, media):
-        """A SOUR under a person or an event: the text to keep, or None when the files already show it."""
+    def tree_of(self, xref):
+        """(title, author) when a source record is somebody else's tree, not a document."""
+        record = self.by_xref[xref]
+        title = record.get("TITL").strip()
+        if record.get("_TYPE") not in TREE_TYPES and title not in TREE_TITLES:
+            return None
+        return title or f"Source {self.number(xref)}", record.get("AUTH").strip()
+
+    def citation(self, node, media, owner):
+        """A SOUR under a person or an event: the text to keep, or None when nothing is to be written."""
         ref = pointer(node.value)
+        if ref in self.by_xref and (tree := self.tree_of(ref)):
+            found = self.trees.setdefault(tree, OrderedDict()).setdefault(owner, OrderedDict())
+            data = next(iter(node.all("DATA")), None)
+            text = "\n".join(x.value for x in data.all("TEXT")) if data else ""
+            for part in [node.get("PAGE"), re.sub(BOILERPLATE, "", text), *[self.note_text(n) for n in node.all("NOTE")]]:
+                if part.strip():
+                    found[part.strip()] = None
+            return None
         if not ref or ref not in self.by_xref:
             return f"Джерело: {node.value}" + "".join("\n" + self.as_note(c, "  ") for c in node.children)
         page = self.source_page(ref)
@@ -267,7 +401,7 @@ class Import:
         e = OrderedDict(type=tag if tag in EVENTS else "EVEN")
         label = node.get("TYPE")
         if tag not in EVENTS:
-            label = label or OTHER_EVENTS.get(node.tag, node.tag)
+            label = EVENT_NAMES.get(label, label) or OTHER_EVENTS.get(node.tag, node.tag)
             if node.value and node.value != "Y":
                 e["value"] = node.value
         elif node.value:
@@ -305,7 +439,7 @@ class Import:
                 self.keep(c, notes)
         if self.own:
             notes = self.own_event_notes(e, notes, links)
-        notes += [t for t in (self.citation(c, media) for c in citations) if t]
+        notes += [t for t in (self.citation(c, media, owner) for c in citations) if t]
         for key, value in (("address", address), ("notes", notes), ("links", links), ("media", media)):
             if value:
                 e[key] = value
@@ -397,7 +531,7 @@ class Import:
         for m in event_media:
             if m not in p["media"]:
                 p["media"].append(m)
-        notes += [t for t in (self.citation(c, event_media) for c in citations) if t]
+        notes += [t for t in (self.citation(c, event_media, i) for c in citations) if t]
         if self.own:
             self.own_person_notes(i, p)
         return p, families
@@ -446,7 +580,7 @@ class Import:
                     fam["events"].append(self.event(c, f, fam["notes"]))
                 else:
                     self.keep(c, fam["notes"])
-            fam["notes"] += [t for t in (self.citation(c, fam["media"]) for c in citations) if t]
+            fam["notes"] += [t for t in (self.citation(c, fam["media"], f) for c in citations) if t]
             for i in fam["husband"] + fam["wife"]:
                 self.people[i]["families"].append(f)
                 # pages are about people: what is written about the couple goes to both
@@ -457,9 +591,15 @@ class Import:
             self.parents(numbers[xref], families, numbers)
         for r in self.records:
             if r.tag == "SOUR" and r.xref:
-                self.source_page(r.xref)
+                if tree := self.tree_of(r.xref):
+                    self.trees.setdefault(tree, OrderedDict())
+                else:
+                    self.source_page(r.xref)
             elif r.tag == "OBJE" and r.xref:
                 self.add_media(r, [])
+        for m, whole in self.cutouts.items():
+            if whole != m and whole in self.media:
+                self.media[m]["cutout_of"] = whole
 
     def parents(self, i, wanted, numbers):
         """One father and one mother in the tree; other families of a child are kept beside it."""
@@ -496,6 +636,25 @@ class Import:
         return found[0]
 
     # writing
+
+    def other_trees(self):
+        """The page about other people's trees: what they were matched with, so that it can be checked."""
+        def name(owner):
+            if owner in self.people:
+                return self.people[owner]["name"] or owner
+            fam = self.families[owner]
+            return " і ".join(self.people[i]["name"] for i in fam["husband"] + fam["wife"]) or owner
+        out = ["# Other Trees", "Чужі родинні дерева та автоматичні збіги з GEDCOM. Це не докази: "
+               "лише підказки, де шукати документи."]
+        for (title, author), matched in self.trees.items():
+            out.append(f"## {title}" + (f" ({author})" if author else ""))
+            lines = []
+            for owner, parts in matched.items():
+                lines.append(f"- {name(owner)} ({owner})")
+                lines += ["  - " + " ".join(part.split()) for part in parts]
+            if lines:
+                out.append("\n".join(lines))
+        return "\n\n".join(out) + "\n"
 
     def write(self, root, genitive=None):
         def save(rel, data):
@@ -563,6 +722,8 @@ class Import:
         given = root["names"].get("GIVN") or root["name"]
         save("chyi-ty.json", dict(root=dict(id=root["id"], name=given, name_genitive=genitive or given)))
         save("Search Log.md", "# Search Log\n")
+        if self.trees:
+            save("Other Trees.md", self.other_trees())
         # rules for AI, Obsidian settings and plugin, checks on GitHub, historical events
         sync(self.out)
         if subprocess.run(["git", "-C", str(self.out), "rev-parse"], capture_output=True).returncode:
@@ -588,20 +749,31 @@ def main():
     ap.add_argument("--root", help="record number or name of the person the tree is for")
     ap.add_argument("--root-genitive", help="their given name in the genitive, for Ukrainian text (\"шлях до …\")")
     ap.add_argument("--media", type=Path, help="folder with the pictures")
+    ap.add_argument("--download", action="store_true", help="fetch the pictures given as web links")
     args = ap.parse_args()
     check_new(args.folder)
     imp = Import(args.gedcom, args.folder, args.media)
-    imp.convert()
-    root = imp.root(args.root)
-    imp.write(root, args.root_genitive)
+    with tempfile.TemporaryDirectory() as downloads:
+        failed = 0
+        if args.download:
+            failed = imp.download(downloads)
+        imp.convert()
+        root = imp.root(args.root)
+        imp.write(root, args.root_genitive)
     print(f"people {len(imp.people)}, families {len(imp.families)}, sources {len(imp.source_pages)}, files {len(imp.media)}")
     print(f"the tree is for {root['name']} ({root['id']}); to change, edit chyi-ty.json")
+    if not args.root_genitive:
+        print('pages say "Шлях до <name>": set name_genitive in chyi-ty.json to the genitive (or use --root-genitive)')
+    if imp.trees:
+        print(f"{len(imp.trees)} trees of other people are not sources, see Other Trees.md")
     if imp.kept_as_notes:
         print("kept as notes, no place of their own: " + ", ".join(f"{t} {n}" for t, n in imp.kept_as_notes.most_common()))
     if imp.broken:
         print(f"{imp.broken} lines are not GEDCOM, joined to the line before them")
     if imp.links:
-        print(f"{len(imp.links)} pictures are web links, they stay links")
+        hint = f"{failed} downloads failed, the links may have expired" if args.download else \
+               "see --download and --media"
+        print(f"{len(imp.links)} pictures are web links, they stay links ({hint})")
     if imp.missing:
         print(f"{len(imp.missing)} pictures not found (see --media), for example {imp.missing[0]}")
     print(f"Now run: cd {args.folder} && chyi-ty build")
