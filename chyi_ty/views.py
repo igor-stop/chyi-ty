@@ -20,7 +20,7 @@ SKIP = {"RELI"}
 PLACE_WORDS = {"BIRT": "народження", "BAPM": "хрещення", "MARR": "шлюб", "DEAT": "смерть", "BURI": "поховання",
                "RESI": "проживання", "OCCU": "праця", "Military Service": "призов на службу",
                "Примусова праця (Ostarbeiter)": "примусова праця", "Полон": "полон", "Проживання": "проживання",
-               "Military Award": "нагорода", "Робота в Австрії": "робота", "Military Discharge": "звільнення зі служби", "MARR_LABEL": "шлюб"}
+               "Military Award": "нагорода", "Military Discharge": "звільнення зі служби", "MARR_LABEL": "шлюб"}
 ROW_COLORS = ["blue", "green", "cyan", "purple", "orange", "yellow", "pink", "red"]
 
 
@@ -53,6 +53,12 @@ class Views:
         load = lambda name: json.loads((data / name).read_text(encoding="utf-8"))
         places = load("places.json")
         self.config = load("views.json")
+        # words for the events a tree names itself, {"label of the event": "слово"}
+        self.words = PLACE_WORDS | self.config.get("event_words", {})
+        for b in self.config["branches"]:
+            if b["root"] not in self.t.P:
+                raise SystemExit(f"data/views.json: branch {b['title']!r} starts at {b['root']}, who is not in the tree. "
+                                 "Choose another root or remove the branch.")
         self.coverage = load("coverage.json")["read"]
         self.match, self.ignored = {}, {self.key(x) for x in places["not_places"]}
         for p in places["places"]:
@@ -199,7 +205,7 @@ class Views:
             if not p:
                 continue
             label = e.get("label")
-            word = PLACE_WORDS.get("MARR_LABEL" if label == "MARR" else label or e["type"]) or self.v.event_name(e).lower()
+            word = self.words.get("MARR_LABEL" if label == "MARR" else label or e["type"]) or self.v.event_name(e).lower()
             when = span(e.get("date"))
             if when:
                 q = f"{QUALIFIERS[when[2]][0]} " if when[2] in QUALIFIERS else ""

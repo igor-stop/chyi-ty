@@ -126,7 +126,7 @@ def check_numbers(base, head, own):
         try:
             theirs = numbers("FETCH_HEAD")
         except ValueError:
-            print(f"#{pr['number']}: its {CORRECTIONS} is broken, numbers not compared")
+            print(f"#{pr['number']}: its {FOLDER} is broken, numbers not compared")
             continue
         errors += [f"{kind} {n} is also used in #{pr['number']}, take another number"
                    for (kind, n), entry in mine.items() if (kind, n) in theirs and theirs[kind, n] != entry]

@@ -7,7 +7,6 @@
 It has its own reader and its own reading of the pages, so that a mistake in gedcom.py shows up.
 """
 import re, subprocess, sys, tempfile
-from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

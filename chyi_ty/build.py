@@ -6,7 +6,10 @@
     chyi-ty build --media FOLDER   also take new pictures from this folder
 
 Safe to re-run: manual edits are merged with new data (git merge-file). If both sides
-changed the same place, your version is kept and a warning is printed.
+changed the same place, your version is kept and a warning is printed. Once the page says what
+it should, `chyi-ty build --keep "Sources/Page.md"` accepts your version and the warning is gone.
+A generated page of a person, scan, place or branch that is no longer in the tree is removed,
+unless it was edited by hand: then a warning is printed.
 Needs only Python 3.9+ and git.
 
 Everything is in English except the text on people and branch pages, which is in Ukrainian.
@@ -125,6 +128,8 @@ def load_tree():
         people[i]["name"] = f"{fix['given']} {fix['surname']}"
         people[i]["names"].update(GIVN=fix["given"], SURN=fix["surname"])
     remove_people(people, families, media, fixes.get("removed_people", {}).get("ids", []))
+    fixes["possible_parents"] = {i: [p for p in ps if p in people]
+                                 for i, ps in fixes.get("possible_parents", {}).items() if i in people}
     fill_birth_surnames(people, families)
     # a person imported from a GEDCOM that already had a page keeps its cr_id
     CR_IDS.update({i: p["cr_id"] for i, p in people.items() if p.get("cr_id")})
@@ -400,8 +405,9 @@ def cr_id(key):
 # ---------- generator ----------
 
 class Vault:
-    def __init__(self, tree, media_dir):
+    def __init__(self, tree, media_dir, keep=()):
         self.t, self.media_dir = tree, media_dir
+        self.keep, self.written, self.problems = set(keep), set(), 0
         self.warnings, self.stats = [], defaultdict(int)
         self.existing = {}
         for folder in ("People", "Sources"):
@@ -935,7 +941,7 @@ class Vault:
             for p in ps:
                 edges.append(dict(id=f"{i}-{p}", fromNode=i, fromSide="right", toNode=p, toSide="left", toEnd="none",
                                   **({"label": "assumed"} if i in t.fix["parents"] else {})))
-            for p in t.possible_parents(i):
+            for p in [p for p in t.possible_parents(i) if p in t.inside]:
                 nodes.append(dict(id=p, type="text", x=(t.anc[i] + 1) * (W + GX), y=row[0] * (H + GY), width=W, height=H,
                                   color="5" if t.P[p]["sex"] == "M" else "6",
                                   text=f"**[[{self.title[p]}|{self.display(p)}]]**\n{self.years(p) or 'dates unknown'}\n"
@@ -954,6 +960,10 @@ class Vault:
         dst, base = ROOT / rel, BASE / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         base.parent.mkdir(parents=True, exist_ok=True)
+        self.written.add(rel)
+        if rel in self.keep and dst.exists():
+            base.write_text(text, encoding="utf-8")
+            return
         old = base.read_text(encoding="utf-8") if base.exists() else None
         now = dst.read_text(encoding="utf-8") if dst.exists() else None
         if now is None or now == old:
@@ -967,17 +977,42 @@ class Vault:
                     r = subprocess.run(["git", "merge-file", "-p", str(dst), str(base), new.name], capture_output=True)
                     merged = r.stdout.decode("utf-8") if r.returncode == 0 else None
             if merged is None:
-                self.warnings.append(f"manual edits conflict with new data, your version kept: {rel}")
+                self.problem(f"manual edits conflict with new data, your version kept: {rel} "
+                             f'(update the page, then chyi-ty build --keep "{rel}")')
                 return
             dst.write_text(merged, encoding="utf-8")
             self.stats["merged with manual edits"] += 1
         base.write_text(text, encoding="utf-8")
 
+    def problem(self, text):
+        self.problems += 1
+        self.warnings.append(text)
+
+    def remove_orphans(self):
+        """Pages made earlier for something that is not in the tree any more."""
+        for folder in ("People", "Sources", "Places", "Branches"):
+            for base in sorted((BASE / folder).glob("**/*.md")):
+                rel = base.relative_to(BASE).as_posix()
+                if rel in self.written:
+                    continue
+                page = ROOT / rel
+                if page.exists() and page.read_text(encoding="utf-8") != base.read_text(encoding="utf-8"):
+                    self.problem(f"nothing in the data makes this page any more, but it was edited by hand: {rel} "
+                                 "(move what is worth keeping, then delete it)")
+                    continue
+                if page.exists():
+                    page.unlink()
+                    self.stats["pages removed"] += 1
+                    print(f"removed {rel}")
+                base.unlink()
+
     def build(self):
         for i in self.t.ids:
             self.write(f"People/{self.title[i]}.md", self.person_page(i))
         for m, s in self.sources.items():
-            if not self.t.M[m].get("hand_page"):  # the import wrote this page from a source record
+            if self.t.M[m].get("hand_page"):  # the import wrote this page from a source record
+                self.written.add(f"Sources/{s['title']}.md")
+            else:
                 self.write(f"Sources/{s['title']}.md", self.source_page(m))
         for b in self.views.config["branches"]:
             self.write(f"Branches/{b['file']}.md", self.views.branch_page(b, yaml))
@@ -994,12 +1029,22 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--media", type=Path, help="folder with the media files of the MyHeritage export")
     a.add_argument("--scope", choices=["direct", "all"], default="all")
+    a.add_argument("--keep", action="append", default=[], metavar="PAGE",
+                   help="keep your version of this page where it conflicts with the data")
+    a.add_argument("--strict", action="store_true", help="fail when a page conflicts with the data or has nothing behind it")
     args = a.parse_args()
-    v = Vault(Tree(args.scope), args.media)
+    v = Vault(Tree(args.scope), args.media, args.keep)
     v.build()
+    if args.scope == "all":  # a smaller scope leaves people out, their pages stay
+        v.remove_orphans()
     print(", ".join(f"{k}: {n}" for k, n in v.stats.items()))
     for w in v.warnings:
         print("WARNING:", w, file=sys.stderr)
+    unknown = v.keep - v.written
+    if unknown:
+        sys.exit(f"--keep: not a generated page: {', '.join(sorted(unknown))}")
+    if args.strict and v.problems:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

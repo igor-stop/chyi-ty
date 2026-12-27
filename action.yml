@@ -32,7 +32,7 @@ runs:
       shell: bash
       run: |
         # pictures are not downloaded, the first step has already checked that none is missing
-        PYTHONPATH="$GITHUB_ACTION_PATH" python3 -m chyi_ty build 2>&1 | sed '/^WARNING: missing file/d'
+        PYTHONPATH="$GITHUB_ACTION_PATH" python3 -m chyi_ty build --strict 2>&1 | sed '/^WARNING: missing file/d'
         if [ -n "$(git status --porcelain)" ]; then
           echo "The generator changes these files. Run chyi-ty build and commit the result:"
           git -c core.quotePath=false status --short

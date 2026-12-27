@@ -9,6 +9,7 @@
     chyi-ty export                       GEDCOM into export/
     chyi-ty check-gedcom                 that the export loses nothing
     chyi-ty compare BEFORE.ged AFTER.ged  two exports with each other
+    chyi-ty mentions ID                  where a person or family is written about by hand
     chyi-ty next-id                      free numbers for people, families and scans
 
 chyi-ty COMMAND --help says more. CHYI_TY_VAULT points at a tree in another folder.
@@ -17,7 +18,8 @@ import subprocess, sys
 from pathlib import Path
 
 COMMANDS = {"import": "import_gedcom", "init": "init", "update": "update", "build": "build", "check": "check", "check-changes": "check_changes",
-            "export": "gedcom", "check-gedcom": "check_gedcom", "compare": "roundtrip", "next-id": "next_id"}
+            "export": "gedcom", "check-gedcom": "check_gedcom", "compare": "roundtrip", "next-id": "next_id",
+            "mentions": "mentions"}
 
 
 def main():
