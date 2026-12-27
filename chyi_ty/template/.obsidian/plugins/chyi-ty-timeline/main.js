@@ -47,14 +47,18 @@ module.exports = class ChyiTyTimeline extends Plugin {
     const { root } = JSON.parse(await this.app.vault.adapter.read("chyi-ty.json"));
     this.rootId = root && root.id;
 
-    this.registerMarkdownCodeBlockProcessor(CHARTED, (source, el, context) => {
-      const child = new MarkdownRenderChild(el);
-      context.addChild(child);
-      el.addClass("chyi-ty-charted");
-      this.app.workspace.onLayoutReady(() => {
-        const timer = window.setTimeout(() => this.showChart(el, child, context.sourcePath), 300);
-        child.register(() => window.clearTimeout(timer));
-      });
+    this.registerMarkdownCodeBlockProcessor(CHARTED, (source, el, context) => this.addChart(el, context));
+
+    // On the page of a person the chart stands under the block "Родина", without a word about it in the file.
+    this.registerMarkdownPostProcessor((el, context) => {
+      const page = this.app.metadataCache.getCache(context.sourcePath);
+      if (!page || !page.frontmatter || page.frontmatter.cr_type !== "person") return;
+      const title = el.querySelector('.callout[data-callout="info"] .callout-title-inner');
+      if (!title || title.textContent.trim() !== "Родина") return;
+      const chart = el.createDiv({ cls: "is-person" });
+      // While a page is edited, a click on the block above opens its text. A click on the chart should not.
+      for (const event of ["mousedown", "click"]) chart.addEventListener(event, (e) => e.stopPropagation());
+      this.addChart(chart, context);
     });
 
     const buttons = new WeakSet();
@@ -66,6 +70,21 @@ module.exports = class ChyiTyTimeline extends Plugin {
     });
     this.app.workspace.onLayoutReady(addButtons);
     this.registerEvent(this.app.workspace.on("layout-change", addButtons));
+  }
+
+  // Draws the chart when it comes into sight, and not in a preview of a link or in another page.
+  addChart(el, context) {
+    const child = new MarkdownRenderChild(el);
+    context.addChild(child);
+    el.addClass("chyi-ty-charted");
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      seen.disconnect();
+      if (el.closest(".hover-popover, .markdown-embed")) el.remove();
+      else this.showChart(el, child, context.sourcePath);
+    }, { rootMargin: "200px" });
+    child.register(() => seen.disconnect());
+    this.app.workspace.onLayoutReady(() => seen.observe(el));
   }
 
   // The view of Charted Roots gets a leaf that stands in the page and not among the tabs.
@@ -83,7 +102,7 @@ module.exports = class ChyiTyTimeline extends Plugin {
     el.appendChild(leaf.containerEl);
     await leaf.setViewState({
       type: CHARTED_VIEW,
-      state: { rootPersonId: this.personOf(path), ancestryDepth: 3, progenyDepth: 2 },
+      state: { rootPersonId: this.personOf(path), ancestryDepth: el.hasClass("is-person") ? 2 : 3, progenyDepth: 2 },
     });
     // The chart keeps its size when the window changes, so it is fitted again.
     let width = el.clientWidth;
