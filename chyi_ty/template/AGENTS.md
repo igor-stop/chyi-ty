@@ -12,6 +12,7 @@ This folder is a family tree, kept as an Obsidian vault and researched with the 
 - `data/myheritage/`: the tree as it was imported, from whatever program. Do not edit.
 - `data/corrections/`: everything learned after the import. `facts.json`: changed facts and names, statuses, open questions, estates and occupations, memories. `people.json`: people and families found in documents, merged and removed people. `media.json`: new and moved scans, duplicates, source titles. `transcriptions.json`: transcriptions. A second candidate for a parent goes to `possible_parents`: the tree keeps one father and one mother per person. People in `removed_people` were taken out on purpose; do not bring them back.
 - `data/places.json`: places, their spellings, coordinates and books of records. `data/views.json`: who gets timelines and which branch pages exist. `data/history.json`: historical events behind the timelines. `Branches/` and `Places/` are made from them. Coordinates need a source; do not guess them.
+- `chyi-ty update` brings newer versions of these rules, the timeline plugin and the checks on GitHub; changes made here are merged. `.chyi-ty/` is its memory, do not edit.
 - `.generated/`: last generated version of the pages, used as the merge base. Do not edit.
 
 ## DNA data

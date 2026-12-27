@@ -1,6 +1,8 @@
 """The chyi-ty command: one name for all the tools. Run it inside the folder of a family tree.
 
     chyi-ty import FILE.ged NEW_FOLDER   start a tree from a GEDCOM file
+    chyi-ty init NEW_FOLDER              start a tree without one, from the people you know
+    chyi-ty update                       upgrade the tools and their files in the tree
     chyi-ty build                        make the pages from the data, manual edits are kept
     chyi-ty check                        links, relationships, numbers, books read
     chyi-ty check-changes COMMIT         what is lost compared with a commit, for example origin/main
@@ -14,7 +16,7 @@ chyi-ty COMMAND --help says more. CHYI_TY_VAULT points at a tree in another fold
 import subprocess, sys
 from pathlib import Path
 
-COMMANDS = {"import": "import_gedcom", "build": "build", "check": "check", "check-changes": "check_changes",
+COMMANDS = {"import": "import_gedcom", "init": "init", "update": "update", "build": "build", "check": "check", "check-changes": "check_changes",
             "export": "gedcom", "check-gedcom": "check_gedcom", "compare": "roundtrip", "next-id": "next_id"}
 
 

@@ -22,5 +22,5 @@ def settings(root=ROOT):
     f = Path(root) / MARK
     if not f.is_file():
         raise SystemExit(f"{f} is missing. Run the command inside the folder of a family tree. "
-                         "To start a tree: chyi-ty import FILE.ged NEW_FOLDER")
+                         "To start a tree: chyi-ty import FILE.ged NEW_FOLDER, or chyi-ty init NEW_FOLDER")
     return json.loads(f.read_text(encoding="utf-8"))

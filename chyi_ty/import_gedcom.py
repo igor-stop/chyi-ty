@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pages import MEDIA_DIRS, STATUS, safe, yaml
-from vault import TOOLS
+from update import sync
 
 PICTURES = {"jpg", "jpeg", "png", "gif", "tif", "tiff", "bmp", "webp", "pdf", "m4a", "ogg", "mp3", "mp4"}
 EVENTS = {"BIRT", "BAPM", "DEAT", "BURI", "MARR", "DIV", "OCCU", "RESI", "RELI", "EVEN"}
@@ -562,16 +562,16 @@ class Import:
         save("chyi-ty.json", dict(root=dict(id=root["id"], name=given, name_genitive=genitive or given)))
         for name in ("Questions for Relatives", "Search Log", "Branch Status"):
             save(f"{name}.md", f"# {name}\n")
-        # rules for AI, Obsidian settings and plugin, historical events
-        for f in (TOOLS / "template").rglob("*"):
-            rel = f.relative_to(TOOLS / "template").as_posix()
-            if f.is_file() and "__pycache__" not in f.parts:
-                dst = self.out / (".gitignore" if rel == "gitignore" else rel)
-                if not dst.exists():
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(f, dst)
+        # rules for AI, Obsidian settings and plugin, checks on GitHub, historical events
+        sync(self.out)
         if subprocess.run(["git", "-C", str(self.out), "rev-parse"], capture_output=True).returncode:
             subprocess.run(["git", "init", "-q", str(self.out)], check=True)
+
+
+def check_new(folder):
+    for existing in ("data", "People", "Sources", "chyi-ty.json"):
+        if (folder / existing).exists():
+            raise SystemExit(f"{folder / existing} exists: this only starts a new tree.")
 
 
 def is_uuid(s):
@@ -586,9 +586,7 @@ def main():
     ap.add_argument("--root-genitive", help="their given name in the genitive, for Ukrainian text (\"шлях до …\")")
     ap.add_argument("--media", type=Path, help="folder with the pictures")
     args = ap.parse_args()
-    for existing in ("data", "People", "Sources", "chyi-ty.json"):
-        if (args.folder / existing).exists():
-            raise SystemExit(f"{args.folder / existing} exists: the import only starts a new tree.")
+    check_new(args.folder)
     imp = Import(args.gedcom, args.folder, args.media)
     imp.convert()
     root = imp.root(args.root)

@@ -3,6 +3,8 @@
 __pycache__/
 # made by chyi-ty export
 export/
+# new versions of files that chyi-ty update could not merge
+.chyi-ty/new/
 # personal Obsidian settings; the timeline plugin is part of the tree
 .obsidian/workspace*.json
 .obsidian/appearance.json
