@@ -1,0 +1,25 @@
+---
+name: search-records
+description: How to look for a person in archives, church registers and online databases and record the result. Read before any search, before saying "not found", and before opening an archive site.
+---
+# Searching records
+
+## Before
+- Read `docs/Access Notes.md`: it says how the sites behave and what their rules allow.
+- Read the page of the village in `Places/` (its books and what was already read) and find the surname in `Search Log.md` and `Search Log/`. Do not search again what is ruled out or already read.
+
+## During
+- Before "not found", check the channels that apply and name the ones checked: the site of the archive, Wikimedia Commons by the case number, Wikisource, FamilySearch (records, catalog, full-text search), the neighbouring parishes.
+- When reading a register page by page, note every surname of the tree, not only the person sought, so the book is not read twice. This costs a lot of tokens: ask the owner first.
+- Stop rule: after two checks of a hypothesis that bring no new lead, change the route or stop, and record what would justify coming back.
+
+## After
+- Record every source you looked at in `Search Log.md`: the link, whom you looked for, the result, the date. Keep "ruled out", "unclear" and "not found" apart.
+- A ruled out or unclear source goes to `data/verdicts/<line>.json`; `why` says what exactly does not match. `chyi-ty build` puts it on `Search Log/Verdicts - <line>.md`:
+
+  ```json
+  {"log": "Search Log", "verdicts": [{"verdict": "ruled out", "source": "...", "for": ["I133"], "why": "...", "date": "2026-01-31"}]}
+  ```
+
+- What records of a village exist goes to `records` of the village in `data/places.json`.
+- After reading a book or searching its index, add a row to `data/coverage.json`: book, frames, section and years, whom you looked for, result, surnames of the tree seen, leads.

@@ -62,6 +62,30 @@ class NewTree(Tree):
         self.assertNotIn("Traceback", out)
 
 
+class Doctor(Tree):
+    def test_says_what_is_missing_until_it_is_there(self):
+        code, out = run("init.py", self.tree, answers="\n".join(ANSWERS) + "\n")
+        self.assertEqual(code, 0, out)
+        code, out = run("doctor.py", vault=self.tree)
+        self.assertEqual(code, 1, out)
+        for text in ("nothing is committed", "Chronos Timeline is not installed", "Chyi Ty Timeline is not enabled",
+                     "CSS snippet timeline is off"):
+            self.assertIn(text, out)
+        obsidian = self.tree / ".obsidian"
+        for i in ("chronos", "maps"):
+            (obsidian / "plugins" / i).mkdir()
+            (obsidian / "plugins" / i / "manifest.json").write_text('{"version": "1.2.3"}', encoding="utf-8")
+        (obsidian / "community-plugins.json").write_text('["chronos", "maps", "chyi-ty-timeline"]', encoding="utf-8")
+        (obsidian / "appearance.json").write_text('{"enabledCssSnippets": ["timeline"]}', encoding="utf-8")
+        git = ["git", "-C", str(self.tree), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "tree"], check=True)
+        code, out = run("doctor.py", vault=self.tree)
+        self.assertEqual(code, 0, out)
+        self.assertIn("Chronos Timeline 1.2.3", out)
+        self.assertNotIn("Прикладенко", out)
+
+
 class Update(Tree):
     def read(self, rel):
         return (self.tree / rel).read_text(encoding="utf-8")

@@ -1,0 +1,30 @@
+---
+name: change-tree
+description: Where each kind of change goes and which formats it needs. Read before adding or changing a person, a relationship, a fact, a source, a scan or an open question.
+---
+# Changing the tree
+
+## Pages
+- Record a relationship on both pages: in the properties (`father`, `mother`, `spouse`, `children` and the matching `*_id`) and in the "Родина" block. `*_id` equals the other person's `cr_id`.
+- Dates in properties: `YYYY-MM-DD`, `YYYY`, `ABT 1880` or `BEF 1900`.
+- A new source page needs `cr_type: source`, the scan, what it supports, and a transcription in the original spelling.
+
+## `data/corrections/`: everything learned after the import
+- `facts.json`: changed facts and names, statuses, estates and occupations, memories. A large file may be split, for example `facts-<line>.json`.
+- `people.json`: people and families found in documents, merged and removed people. People in `removed_people` were taken out on purpose; do not bring them back.
+- `media.json`: new and moved scans, duplicates, source titles. `transcriptions.json`: transcriptions.
+- A second candidate for a parent goes to `possible_parents`: the tree keeps one father and one mother per person.
+- A woman's birth surname is her father's: the generator fills it when it is missing. A different surname proven by a document goes to `names` in `facts.json`.
+- A new number (`N26`, `FN9`, `N0020`) comes from `chyi-ty next-id`.
+
+## Places and timelines
+- `data/places.json`: places, their spellings, coordinates and books of records. Coordinates need a source; do not guess them.
+- `data/views.json`: who gets timelines and which branch pages exist. `data/history.json`: historical events behind the timelines.
+
+## Open questions
+- They are one list, `data/questions.json`. An entry has any of: `about` and `open` (the person's page and Open Questions), `ask` with `who` and `text` (Questions for Relatives), `gap` with `line` and `text` (Branch Status, whose rows are `lines`). These pages are made from it: do not edit them. When a question is settled, remove or reword its entry.
+- A question names the fact that would answer it, so that the check fails once that fact is proven: `"closes": ["I133 BIRT"]`. The fact is `name`, `parents` or an event.
+
+## Afterwards
+- Run `chyi-ty mentions ID` after changing a fact: it lists what was written by hand about the person and may now be out of date.
+- If the build prints "manual edits conflict with new data", update that page by hand, then run `chyi-ty build --keep "PAGE"`.
