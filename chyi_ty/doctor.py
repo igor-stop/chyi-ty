@@ -15,7 +15,8 @@ from vault import ROOT, settings
 
 PLUGINS = {  # id: (name, what does not work without it)
     "chronos": ("Chronos Timeline", "timelines"),
-    "chyi-ty-timeline": ("Chyi Ty Timeline", "timelines"),
+    "chyi-ty-timeline": ("Chyi Ty Timeline", "timelines and tree"),
+    "charted-roots": ("Charted Roots", "interactive tree"),
     "maps": ("Maps", "maps"),
 }
 SNIPPET = "timeline"

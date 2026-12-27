@@ -72,10 +72,10 @@ class Doctor(Tree):
                      "CSS snippet timeline is off"):
             self.assertIn(text, out)
         obsidian = self.tree / ".obsidian"
-        for i in ("chronos", "maps"):
+        for i in ("chronos", "maps", "charted-roots"):
             (obsidian / "plugins" / i).mkdir()
             (obsidian / "plugins" / i / "manifest.json").write_text('{"version": "1.2.3"}', encoding="utf-8")
-        (obsidian / "community-plugins.json").write_text('["chronos", "maps", "chyi-ty-timeline"]', encoding="utf-8")
+        (obsidian / "community-plugins.json").write_text('["chronos", "maps", "charted-roots", "chyi-ty-timeline"]', encoding="utf-8")
         (obsidian / "appearance.json").write_text('{"enabledCssSnippets": ["timeline"]}', encoding="utf-8")
         git = ["git", "-C", str(self.tree), "-c", "user.name=t", "-c", "user.email=t@example.org"]
         subprocess.run([*git, "add", "-A"], check=True)
