@@ -1,7 +1,7 @@
 {
   "id": "chyi-ty-timeline",
   "name": "Chyi Ty Timeline",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.13.0",
   "description": "Draws a `life` code block as a Chronos timeline with the historical events of data/history.json behind it.",
   "author": "Chyi Ty"
