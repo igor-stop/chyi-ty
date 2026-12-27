@@ -102,6 +102,11 @@ class Update(Tree):
         self.assertEqual(sync(self.tree, "a" * 40)["kept"], ["CLAUDE.md"])
         self.assertEqual(self.read("CLAUDE.md"), "my own\n")
 
+    def test_a_deleted_file_stays_deleted(self):
+        (self.tree / "AGENTS.md").unlink()
+        self.assertFalse(any(sync(self.tree, "a" * 40).values()))
+        self.assertFalse((self.tree / "AGENTS.md").exists())
+
     def test_data_of_the_owner_is_never_updated(self):
         self.write("data/history.json", '{"events": []}\n')
         self.older("data/history.json", "{}\n")

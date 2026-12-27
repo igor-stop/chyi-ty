@@ -6,7 +6,7 @@
 Upgrades the chyi-ty command (when it was installed with `uv tool`), then updates the rules for AI, the
 Obsidian plugin and the checks on GitHub in the tree. Your own changes to these files are kept: they are
 merged with the new version, and when that is not possible your file stays as it is and the new one is put
-into .chyi-ty/new/ to compare.
+into .chyi-ty/new/ to compare. A file you deleted is not brought back.
 
 --no-upgrade  only update the files of the tree, with the version of the tools you have
 """
@@ -79,6 +79,8 @@ def sync(tree, ref=None):
         base = before.get(rel)
         result = None
         if not dst.exists():
+            if base is not None:
+                continue  # the owner deleted it, it stays deleted
             result, what = new, "added"
         elif rel not in ONCE:
             current = dst.read_text(encoding="utf-8")
