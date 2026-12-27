@@ -6,5 +6,5 @@ description: How to read and transcribe a scan of a handwritten record. Read bef
 
 - Compare a doubtful letter with clear words by the same clerk.
 - Read a decisive name a second time on a fresh crop, without the expected answer in mind. A second reading is not a second source.
-- Mark what stays unclear.
+- Mark what stays unclear in square brackets: `[…]` for what cannot be read, `[Прик?]` for a doubtful reading.
 - Transcribe in the original spelling. Transcriptions go to `data/corrections/transcriptions.json`.

@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from corrections import load_corrections, load_questions, load_verdicts
+from formats import corrections_errors, places_errors
 from pages import STATUS, safe, yaml
 from vault import ROOT, settings
 from views import Views
@@ -59,6 +60,8 @@ def load(name):
 def load_tree():
     people, families = load("myheritage/people.json"), load("myheritage/families.json")
     media, fixes = load("myheritage/media.json"), load_corrections(ROOT)
+    if wrong := corrections_errors(fixes) + places_errors(load("places.json")["places"]):
+        raise SystemExit("\n".join(wrong))
     # files not linked on the site whose person was identified later
     for m, info in media.items():
         for i in info.get("suggested") or []:
