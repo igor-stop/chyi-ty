@@ -1,0 +1,251 @@
+<!doctype html>
+<meta charset="utf-8">
+<script src="stitch.js"></script>
+<style>
+:root{--linen:#f4ecdc;--paper:#fffaf0;--red:#b3202a;--green:#2f5d46;--ink:#2b2118;--muted:#6b6355;--un:#cfc3ae;--rt:#f2d9d4;--gt:#dde8dc}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1920px;height:1080px;overflow:hidden;background:var(--linen);font-family:Inter,sans-serif;color:var(--ink)}
+#stage{position:relative;width:1920px;height:1080px}
+.abs{position:absolute}.serif{font-family:Lora,serif}
+.scene{position:absolute;inset:0;background:var(--linen)}
+svg{display:block}
+.win{position:absolute;background:var(--paper);border:2px solid var(--un);border-radius:14px;overflow:hidden}
+.bar{height:58px;border-bottom:2px solid var(--un);display:flex;align-items:center;padding:0 24px;font-size:24px;color:var(--muted)}
+.bubble{position:absolute;border-radius:14px;padding:26px 34px;font-size:32px;line-height:46px}
+.me{background:var(--red);color:var(--linen)}.ai{background:var(--linen)}
+.row{display:flex;align-items:center;gap:18px;font-size:30px;height:56px}
+.num{width:38px;height:38px;border-radius:14px;background:var(--red);color:var(--linen);display:grid;place-items:center;font-size:22px;font-weight:700}
+.btn{position:absolute;border-radius:14px;background:var(--red);color:var(--linen);font-weight:700;font-size:30px;padding:22px 34px;white-space:nowrap}
+.card{position:absolute;width:270px;height:108px;border-radius:14px;background:var(--paper);border:2px solid var(--un);border-top:8px solid var(--green);text-align:center;padding-top:14px;font-family:Lora,serif}
+.card b{display:block;font-size:23px}.card span{font-size:22px;color:var(--muted)}
+.card.unknown{border-style:dashed;border-top-color:var(--un)}.card.self{border-top-color:var(--red)}
+.chip{display:inline-block;border-radius:14px;padding:6px 16px;font-size:22px;font-weight:600;background:var(--gt)}
+.chip.doubt{background:var(--rt)}.chip.none{background:var(--linen);border:2px dashed var(--un)}
+#caption{position:absolute;left:0;right:0;bottom:44px;text-align:center;font:600 52px/64px Lora,serif;z-index:30}
+#caption span{display:inline-block;background:var(--ink);color:var(--linen);padding:16px 40px;border-radius:14px}
+#level{position:absolute;left:60px;top:44px;display:flex;gap:18px;align-items:center;font-size:30px;font-weight:700;z-index:30}
+#level em{font-style:normal;background:var(--red);color:var(--linen);border-radius:14px;padding:8px 20px}
+#score{position:absolute;right:60px;top:44px;font-size:30px;font-weight:700;background:var(--paper);border:2px solid var(--un);border-radius:14px;padding:8px 24px;z-index:30}
+#score b{color:var(--green);font-size:36px;display:inline-block;min-width:44px;text-align:center}
+#progress{position:absolute;left:885px;top:22px;z-index:30}
+#cursor{position:absolute;width:56px;height:56px;z-index:50}
+#wipe{position:absolute;top:0;width:88px;height:1080px;background:var(--linen);z-index:40}
+#wipe>div{position:absolute;left:9px;top:-14px;width:1110px;height:70px;transform-origin:0 0;transform:translateX(70px) rotate(90deg)}
+/* the register book */
+.page{position:absolute;top:0;width:590px;height:700px;background:radial-gradient(ellipse at 40% 30%,#eadcb4,#dcc895 70%,#c9ae74);color:#3b2410}
+.printed{position:absolute;font-family:Lora,serif;color:#2e2417;text-align:center}
+.ln{position:absolute;background:#5a4a32;opacity:.65}
+.hand{position:absolute;font-family:'Marck Script';font-size:23px;line-height:29px;color:#43240f;white-space:nowrap}
+.note{position:absolute;font-family:'Bad Script';font-size:17px;color:#4a3a78;white-space:nowrap}
+</style>
+<div id="stage">
+<div id="scenes"></div>
+<div id="level"><em></em><span></span></div>
+<div id="progress"></div>
+<div id="score">предків у дереві: <b>0</b></div>
+<div id="caption"><span></span></div>
+<div id="wipe"><div></div></div>
+<svg id="cursor" viewBox="0 0 24 24"><path d="M4 2l16 11h-7l4 8-3.5 1.5-4-8L4 19z" fill="#fffaf0" stroke="#2b2118" stroke-width="1.6" stroke-linejoin="round"/></svg>
+</div>
+<script>
+// Every picture is a function of the time t in seconds: render(t). The family is invented.
+// The look follows the brand: cross-stitch on linen, nothing spins, bounces or blurs.
+const {mark,text,icon,border}=ChyiTy;
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const p=(t,a,d=.4)=>clamp((t-a)/d);
+const out=x=>1-Math.pow(1-x,3);
+const $=s=>document.querySelector(s);
+function h(parent,cls,css,html){const e=document.createElement('div');e.className=cls;e.style.cssText=css||'';e.innerHTML=html||'';parent.appendChild(e);return e}
+function rise(e,t,a,d=.4){const k=out(p(t,a,d));e.style.opacity=k;e.style.transform=`translateY(${(1-k)*40}px)`}
+function type(e,s,t,a,cps=34){const n=Math.floor(clamp((t-a)*cps,0,s.length));e.textContent=s.slice(0,n)+(n>0&&n<s.length?'▌':'')}
+// something stitched: draw(progress) gives the svg, it is redrawn only when it changes
+function stitched(parent,css,draw){const e=h(parent,'abs',css);let last=-1;e.stitch=k=>{k=Math.round(clamp(k)*60)/60;if(k!==last){e.innerHTML=draw(k);last=k}};e.stitch(1);return e}
+const ico=(parent,name,css,w)=>stitched(parent,css,k=>`<div style="clip-path:inset(0 0 ${(1-k)*100}% 0)">${icon(name,{width:w})}</div>`);
+const inline=(name,w)=>`<div style="display:inline-block;vertical-align:middle">${icon(name,{width:w})}</div>`;
+function win(s,x,y,w,hh,title){const e=h(s,'win',`left:${x}px;top:${y}px;width:${w}px;height:${hh}px`);h(e,'bar','',title);return e}
+// a line of crosses along points [[x,y],...]
+function thread(parent,pts,color='#b3202a'){const xs=[];for(let i=1;i<pts.length;i++){const [a,b]=[pts[i-1],pts[i]],len=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(len/11));for(let j=0;j<n;j++)xs.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n])}
+ return stitched(parent,'left:0;top:0',k=>`<svg width="1920" height="1080"><path stroke="${color}" stroke-width="2.6" stroke-linecap="round" d="${xs.slice(0,Math.round(xs.length*k)).map(([x,y])=>`M${x-3} ${y-3}l6 6M${x+3} ${y-3}l-6 6`).join('')}"/></svg>`)}
+
+const scenes=[];
+const events={click:[],level:[],pop:[],type:[]};
+function scene(start,end,o){const el=h($('#scenes'),'scene');const update=o.build(el,start);scenes.push({start,end,el,update,...o})}
+
+// 0 prologue
+scene(0,4,{build(s){
+ const card=h(s,'abs','left:785px;top:130px;width:350px;height:390px;background:var(--paper);border:2px solid var(--un);border-radius:14px');
+ const who=ico(card,'person','left:35px;top:55px',280);
+ const qs=[[500,190,0],[1330,160,.25],[420,470,.5],[1440,480,.7]].map(([x,y,d])=>[ico(s,'question',`left:${x}px;top:${y}px`,90),d]);
+ const title=stitched(s,'left:390px;top:590px',k=>text('А чий ти?',{width:1140,progress:k}));
+ const edge=stitched(s,'left:65px;top:900px',k=>border(Math.max(1,Math.round(30*k)),{width:1790*Math.max(1,Math.round(30*k))/30,color:'#cfc3ae'}));
+ return t=>{rise(card,t,.1);who.stitch(p(t,.3,.6));qs.forEach(([q,d])=>q.stitch(p(t,.6+d,.5)));title.stitch(p(t,1.6,1.3));edge.stitch(p(t,.2,1.4))}}});
+
+// 1 install
+const ASK='Встанови мені «Чий ти» за інструкцією github.com/igor-stop/chyi-ty';
+scene(4,11,{level:1,name:'Встановлення',cap:'Одне повідомлення, решту зробить помічник',build(s,a){
+ const w=win(s,300,150,1320,730,'AI-помічник');
+ const me=h(s,'bubble me','left:640px;top:245px;width:940px;min-height:148px');
+ const ai=h(s,'bubble ai','left:340px;top:420px;width:860px;height:430px');
+ h(ai,'','font-weight:700;margin-bottom:10px','Встановлюю, нічого не чіпай');
+ const rows=['git уже є','ставлю uv','ставлю команду chyi-ty','створюю теку родоводу','перевіряю: chyi-ty doctor'].map(x=>h(ai,'row','',inline('check',34)+x));
+ const note=h(s,'abs','right:345px;top:838px;font-size:24px;color:var(--muted)','Кілька клацань в Obsidian лишаються за тобою');
+ events.type.push([a+.5,a+2.3]);rows.forEach((r,i)=>events.pop.push(a+3+i*.6));
+ return t=>{t-=a;rise(w,t,0);rise(me,t,.3);type(me,ASK,t,.5);rise(ai,t,2.5);rows.forEach((r,i)=>rise(r,t,3+i*.6,.3));rise(note,t,5.6)}}});
+
+// 2 export: the text file and the photos come side by side
+const GED=['0 @I4@ INDI','1 NAME Панас /Прикладенко/','1 BIRT','2 DATE 12 JAN 1935','1 FAMS @F2@'];
+scene(11,16,{level:2,name:'Забери своє дерево',cap:'Експортуй з MyHeritage: GEDCOM і фото',cursor:[[0,1500,850],[1.1,1330,305],[5,1330,305]],clicks:[1.3],build(s,a){
+ const w=win(s,260,150,1400,720,'MyHeritage · моє дерево');
+ const tree=h(s,'abs','left:0;top:0');
+ const nodes=[[900,330],[700,460],[1100,460],[580,590],[820,590],[980,590],[1220,590]];
+ [[0,1],[0,2],[1,3],[1,4],[2,5],[2,6]].forEach(([i,j])=>thread(tree,[[nodes[i][0],nodes[i][1]+35],[nodes[i][0],(nodes[i][1]+nodes[j][1])/2],[nodes[j][0],(nodes[i][1]+nodes[j][1])/2],[nodes[j][0],nodes[j][1]-35]],'#cfc3ae'));
+ nodes.forEach(([x,y])=>ico(h(tree,'abs',`left:${x-80}px;top:${y-38}px;width:160px;height:76px;border-radius:14px;background:var(--linen)`),'person','left:55px;top:12px',50));
+ const btn=h(s,'btn','left:1190px;top:265px','Експорт у GEDCOM');
+ const ged=h(s,'win','left:430px;top:390px;width:520px;height:420px');
+ h(ged,'bar','','дерево.ged · лише текст');h(ged,'','padding:24px 34px;font:25px/48px "JetBrains Mono";white-space:pre',GED.join('\n'));
+ const pics=h(s,'win','left:1000px;top:390px;width:520px;height:420px');h(pics,'bar','','фото · окремі файли');
+ const ph=[0,1,2,3,4,5].map(i=>{const c=h(pics,'abs',`left:${30+(i%3)*158}px;top:${85+Math.floor(i/3)*155}px;width:140px;height:140px;background:var(--linen);border:2px solid var(--un);border-radius:14px`);ico(c,'person','left:30px;top:30px',76);return c});
+ events.pop.push(a+1.7,a+2.3);
+ return t=>{t-=a;rise(w,t,0);tree.style.opacity=1-.75*p(t,1.6);btn.style.transform=`translateY(${5*Math.sin(Math.PI*p(t,1.3,.25))}px)`;rise(ged,t,1.6);rise(pics,t,2.2);ph.forEach((c,i)=>rise(c,t,2.4+i*.15,.3))}}});
+
+// 3 import
+scene(16,21,{level:3,name:'Імпорт',cap:'Дерево розкладається на сторінки',score:[[2.2,6]],build(s,a){
+ const term=win(s,200,170,820,330,'термінал');term.style.background='var(--ink)';
+ const cmd=h(term,'abs','left:34px;top:90px;right:30px;font:28px/46px "JetBrains Mono";color:var(--linen);white-space:pre-wrap');
+ const files=[['file','дерево.ged',320],['person','фото',640]].map(([i,n,x])=>{const c=h(s,'win',`left:${x}px;top:590px;width:240px;height:240px;text-align:center`,'');ico(c,i,'left:60px;top:35px',120);h(c,'abs','left:0;right:0;bottom:26px;font-size:30px;font-weight:700',n);return c});
+ const stats=[['person',128,'людей'],['tree',41,'родина'],['person',96,'фото'],['books',33,'джерела'],['map',17,'місць'],['file',128,'сторінок']].map(([i,n,l],k)=>{const c=h(s,'win',`left:${1090+(k%2)*330}px;top:${170+Math.floor(k/2)*230}px;width:300px;height:200px;text-align:center`,'');const ic=ico(c,i,'left:119px;top:20px',60);const v=h(c,'abs serif','left:0;right:0;top:88px;font-size:58px;font-weight:700','0');h(c,'abs','left:0;right:0;bottom:12px;font-size:26px;color:var(--muted)',l);events.pop.push(a+1.6+k*.3);return [c,ic,v,n]});
+ events.type.push([a+.2,a+1.4]);
+ return t=>{t-=a;rise(term,t,0);type(cmd,'$ chyi-ty import дерево.ged мій-родовід\n    --root "Марко Прикладенко" --media фото\n$ chyi-ty build',t,.2,70);files.forEach((f,i)=>rise(f,t,.1+i*.15));
+  stats.forEach(([c,ic,v,n],k)=>{rise(c,t,1.5+k*.3);ic.stitch(p(t,1.6+k*.3,.5));v.textContent=Math.round(n*out(p(t,1.5+k*.3,1.1)))})}}});
+
+// the tree of the invented family: [id, name, years, x, y]
+const PEOPLE=[['marko','Марко Прикладенко','1990',960,760],['ostap','Остап Прикладенко','бл. 1962',600,600],['solomia','Соломія Прикладенко','1965',1320,600],
+ ['panas','Панас Прикладенко','1935',400,440],['hanna','Ганна Прикладенко','1938',800,440],['petro','Петро Зразковий','1937',1120,440],['olha','Ольга Зразкова','1941',1520,440]];
+function card(s,n,y,x,top,cls=''){return h(s,'card '+cls,`left:${x-135}px;top:${top-54}px`,`<b>${n}</b><span>${y}</span>`)}
+
+// 4 tree
+scene(21,28,{level:4,name:'Дерево',cap:'Увесь твій рід на одному екрані',cursor:[[0,1500,900],[3.6,1300,800],[5.4,420,480],[7,420,480]],clicks:[5.7],build(s,a){
+ const w=win(s,160,130,1600,770,'Obsidian · Home');
+ const inner=h(s,'abs','left:0;top:0;width:1920px;height:1080px;transform-origin:400px 440px');
+ const by={};PEOPLE.forEach(q=>by[q[0]]=q);
+ const links=[['marko','ostap'],['marko','solomia'],['ostap','panas'],['ostap','hanna'],['solomia','petro'],['solomia','olha']].map(([c,pa])=>{const C=by[c],P=by[pa],m=(C[4]+P[4])/2;return thread(inner,[[C[3],C[4]-58],[C[3],m],[P[3],m],[P[3],P[4]+58]])});
+ const q=[[300,285],[545,285],[795,285],[1040,285]].map(([x,y])=>card(inner,'?','хто?',x+20,y,'unknown'));
+ q.forEach(e=>{e.style.width='230px';e.style.marginLeft='20px'});
+ const cards=PEOPLE.map(x=>card(inner,x[1],x[2],x[3],x[4],x[0]==='marko'?'self':''));
+ const delay=[.4,1.1,1.1,1.9,1.9,1.9,1.9];delay.forEach(d=>events.pop.push(a+d));
+ return t=>{t-=a;rise(w,t,0);cards.forEach((c,i)=>rise(c,t,delay[i]+(i%2)*.15));links.forEach((l,i)=>l.stitch(p(t,i<2?.7:1.5,.6)));q.forEach((c,i)=>rise(c,t,2.8+i*.15));
+  cards[3].style.boxShadow=t>5.7?'0 0 0 8px #b3202a':'';inner.style.transform=`scale(${1+.25*out(p(t,6,1))})`}}});
+
+// 5 person
+scene(28,35,{level:5,name:'Сторінка людини',cap:'Кожен факт знає свій доказ',build(s,a){
+ const w=win(s,160,130,1600,770,'Obsidian · Панас Прикладенко');
+ const L=h(s,'abs','left:220px;top:210px;width:760px');
+ h(L,'serif','font-size:62px;font-weight:700','Панас Прикладенко');h(L,'','font-size:28px;color:var(--muted);margin:4px 0 20px','дід · нар. 1935, Вигадане');
+ const fam=h(L,'','background:var(--linen);border-left:8px solid var(--green);border-radius:14px;padding:20px 28px;font-size:29px;line-height:1.7','<b>Родина</b><br>Шлях до Марка: Панас → Остап → Марко<br>Дружина: Ганна · Син: Остап<br>Батько: <span style="background:var(--rt);border-radius:8px;padding:0 10px">Юхим? припущення</span>');
+ const facts=h(L,'','margin-top:26px;font-size:29px');
+ const fs=[['Народження · 1935','доведено',''],['Шлюб · 1961','є доказ, ще не звірено','doubt'],['Пасічник','без документа','none']].map(([n,st,c])=>h(facts,'','display:flex;justify-content:space-between;align-items:center;padding:14px 4px;border-bottom:2px solid var(--un)',`<b>${n}</b><span class="chip ${c}">${c?'':'✓ '}${st}</span>`));
+ const R=h(s,'abs','left:1050px;top:215px;width:650px;height:640px');
+ h(R,'serif','font-size:36px;font-weight:700','Таймлайн');
+ h(R,'abs','left:18px;top:70px;width:6px;height:540px;background:var(--un)');
+ const ev=[['1935','народився','Вигадане',0],['1941','війна','історичне тло',1],['1961','одружився з Ганною','Вигадане',0],['1962','народився син Остап','',0],['1986','Чорнобиль','історичне тло',1],['1991','незалежність','історичне тло',1]].map(([y,n,pl,bg],i)=>h(R,'abs',`left:0;top:${75+i*92}px;display:flex;gap:24px;align-items:center;width:640px`,`<i style="width:42px;height:42px;border-radius:14px;background:${bg?'#cfc3ae':'#b3202a'};border:8px solid var(--paper);flex:none"></i><div style="font-size:28px"><b>${y}</b> ${n}<div style="font-size:22px;color:var(--muted)">${pl}</div></div>`));
+ ev.forEach((e,i)=>events.pop.push(a+2+i*.35));
+ return t=>{t-=a;rise(w,t,0);rise(L,t,.3);rise(fam,t,.8);fs.forEach((f,i)=>rise(f,t,1.4+i*.5,.35));rise(R,t,1.2);ev.forEach((e,i)=>rise(e,t,2+i*.35,.35))}}});
+
+// 6 ask
+const Q='Допоможи знайти більше предків у гілці Панаса';
+scene(35,41,{level:6,name:'Запитай AI',cap:'AI памʼятає, де вже шукали',build(s,a){
+ const w=win(s,300,150,1320,730,'AI-помічник');
+ const me=h(s,'bubble me','left:700px;top:245px;width:880px;min-height:100px');
+ const ai=h(s,'bubble ai','left:340px;top:390px;width:1080px;height:450px');
+ h(ai,'','font-weight:700;margin-bottom:14px','Читаю сторінку села й журнал пошуку. Мій план:');
+ const rows=['Метрика народження Юхима, бл. 1909','Шлюб його батьків у тій самій парафії','Сповідні розписи села Вигаданого'].map((x,i)=>h(ai,'row','height:72px',`<span class="num">${i+1}</span>${x}`));
+ const skip=h(ai,'','margin-top:20px;font-size:26px;color:var(--muted)','Книгу 1907 року вже переглянули, вдруге не гортаю.');
+ events.type.push([a+.4,a+1.6]);rows.forEach((r,i)=>events.pop.push(a+2.6+i*.55));
+ return t=>{t-=a;rise(w,t,0);rise(me,t,.2);type(me,Q,t,.4,42);rise(ai,t,1.8);rows.forEach((r,i)=>rise(r,t,2.6+i*.55,.3));rise(skip,t,4.4)}}});
+
+// 7 archives
+scene(41,45,{level:7,name:'Архіви',cap:'AI знаходить потрібну книгу',build(s,a){
+ const src=[['archive','Обласний архів','каталог фондів',0],['books','Вікіджерела','покажчики книг',0],['search','FamilySearch','метрична книга 1909',1]].map(([i,n,d,hit],k)=>{const c=h(s,'win',`left:${230+k*510}px;top:240px;width:440px;height:520px;text-align:center`,'');const ic=ico(c,i,'left:139px;top:60px',160);h(c,'abs serif','left:0;right:0;top:260px;font-size:42px;font-weight:700',n);h(c,'abs','left:0;right:0;top:325px;font-size:27px;color:var(--muted)',d);const r=h(c,'abs',`left:50px;right:50px;bottom:44px;border-radius:14px;padding:20px;font-size:32px;font-weight:700;background:${hit?'#2f5d46':'#f4ecdc'};color:${hit?'#f4ecdc':'#6b6355'}`,hit?'✓ є запис!':'✕ не тут');return [c,ic,r,hit]});
+ events.pop.push(a+1.2,a+1.9,a+2.6);
+ return t=>{t-=a;src.forEach(([c,ic,r,hit],k)=>{rise(c,t,k*.15);ic.stitch(p(t,.2+k*.2,.5));rise(r,t,1.2+k*.7,.3);if(hit&&t>2.6)c.style.boxShadow=`0 0 0 ${10*out(p(t,2.6,.4))}px #2f5d46`})}}});
+
+// 8 the register: an invented record on the form of a parish book, in Ukrainian
+function book(s){
+ const b=h(s,'abs','left:110px;top:150px;width:1200px;height:700px;transform-origin:0 0;background:#4a3320;border-radius:8px;padding:0');
+ const L=h(b,'page','left:10px'),R=h(b,'page','left:600px');
+ L.style.boxShadow='inset -40px 0 45px -18px rgba(70,45,15,.55)';R.style.boxShadow='inset 40px 0 45px -18px rgba(70,45,15,.55)';
+ const at=(pg,cls,x,y,html,css='')=>h(pg,cls,`left:${x}px;top:${y}px;${css}`,html);
+ const rules=(pg,cols)=>{for(const x of cols)at(pg,'ln',x,112,'','width:1.5px;height:560px');for(const y of [112,190,372,540,672])at(pg,'ln',cols[0],y,'',`height:1.5px;width:${cols[cols.length-1]-cols[0]}px`)};
+ at(L,'printed',0,22,'<b style="font-size:30px;letter-spacing:6px">МЕТРИЧНА КНИГА</b><br><span style="font-size:17px">на <i style="font:24px \'Marck Script\'">1909</i> рік · частина перша, про народжених</span>','width:590px');
+ at(R,'printed',0,30,'<span style="font-size:17px">Церква <i style="font:23px \'Marck Script\'">Святої Покрови села Вигаданого</i></span>','width:590px');
+ rules(L,[24,84,184,296,568]);rules(R,[22,270,398,490,566]);
+ const head=(pg,x,w,s)=>at(pg,'printed',x,120,s,`width:${w}px;font-size:13px;line-height:17px`);
+ head(L,24,60,'Число<br><br>ч. &nbsp; ж.');head(L,84,100,'Місяць<br>і день<br>народж. · хрещ.');head(L,184,112,'Імʼя<br>народженого');head(L,296,272,'Звання, імʼя, по батькові<br>та прізвище батьків<br>і якого віросповідання');
+ head(R,22,248,'Звання, імʼя, по батькові<br>та прізвище<br>восприємників');head(R,270,128,'Хто<br>чинив<br>таїнство');head(R,398,92,'Підписи<br>свідків');head(R,490,76,'Примітки');
+ const entry=(y,no,d,name,par,god,priest)=>{at(L,'hand',42,y,no);at(L,'hand',98,y,d);at(L,'hand',194,y,name);at(L,'hand',304,y,par);at(R,'hand',30,y,god);at(R,'hand',276,y,priest,'font-size:19px');};
+ entry(202,'13','Берез.<br>&nbsp;2 &nbsp;&nbsp; 3','Ганна','Села Вигаданого козак<br>Тиміш Андріїв Зразковий<br>і законна жона його<br>Марія Федорова,<br>обоє православні.','Селянин Павло<br>Григоріїв Гайовий<br>і дівиця Текля<br>Петрова Зразкова.','Священик<br>Іоанн<br>Вишенський<br>з псаломщ.');
+ entry(384,'14','Берез.<br>&nbsp;5 &nbsp;&nbsp; 6','<span style="font-size:28px">Юхим</span>','Села Вигаданого селянин<br>Лаврентій Іванів<br><span style="position:relative">Прикладенко</span><br>і законна жона його<br>Євдокія Петрова.','Козак Григорій<br>Образцов<br>і селянка Анна<br>Савина Прикладенкова.','Той самий<br>священик');
+ entry(550,'15','Берез.<br>&nbsp;9 &nbsp; 10','Кіндрат','Села Вигаданого козак<br>Семен Лукич Гай<br>і законна жона його<br>Уляна.','Селянин Микита<br>Гайовий і козачка<br>Параскева Гай.','Той самий');
+ // the clerk's marks
+ at(R,'hand',408,395,'Свящ. І.<br>Виш<span style="font-size:34px">енс</span>.','font-size:20px');
+ at(R,'note',495,392,'Видано<br>виписку<br>14.VIII<br>1928 р.','line-height:22px');
+ at(R,'note',470,18,'арк. 37 зв.','color:#555;font-size:20px');
+ at(R,'abs',420,575,'ОБЛАСНИЙ<br>АРХІВ<br><b>ВИГАДАНИЙ</b>','width:124px;height:124px;border:4px double #5b4a9c;border-radius:50%;color:#5b4a9c;font:13px/19px Lora;text-align:center;padding-top:32px;opacity:.7;transform:rotate(-14deg) scale(.82)');
+ // ink blot over the end of the surname, stains and foxing
+ at(L,'abs',405,438,'','width:48px;height:30px;border-radius:48% 55% 45% 60%;background:radial-gradient(#3a1f0c 45%,rgba(67,36,15,.55) 70%,transparent 75%)');
+ for(const [pg,x,y,r] of [[L,40,590,90],[L,470,60,60],[R,120,610,120],[R,380,230,40],[L,250,330,26]])at(pg,'abs',x,y,'',`width:${r}px;height:${r}px;border-radius:50%;background:radial-gradient(rgba(150,100,40,.04) 40%,rgba(130,85,30,.2) 68%,transparent 72%)`);
+ return b}
+const TR=['№ 14. Березня 5 народився,','6 охрещений: Юхим.','Батьки: села Вигаданого','селянин Лаврентій Іванів','Прикладен[ко?] і законна','жона його Євдокія Петрова.','Восприємники: козак Григорій','Образцов і селянка Анна.','Примітка: виписка 1928 р.'].join('\n');
+scene(45,53,{level:8,name:'Читаємо скан',cap:'Читає почерк і каже, де сумнівається',score:[[6,9]],build(s,a){
+ const view=h(s,'abs','left:0;top:0;width:1920px;height:1080px');
+ const b=book(view);
+ const doc=win(s,1330,150,540,700,'розшифровка');
+ const txt=h(doc,'abs','left:30px;right:20px;top:90px;font:29px/50px Lora,serif;white-space:pre');
+ const badge=h(s,'abs','left:1360px;top:745px;font-size:30px;font-weight:700;background:var(--green);color:var(--linen);border-radius:14px;padding:16px 26px','+ Юхим, Лаврентій, Євдокія');
+ const lens=ico(s,'search','left:0;top:0',150);
+ events.type.push([a+2.2,a+5.8]);events.pop.push(a+6);
+ return t=>{t-=a;rise(view,t,0);
+  // the whole spread first, then close in on record 14
+  const z=out(p(t,1.5,1));b.style.transform=`translate(${-10*z}px,${-295*z}px) scale(${1+.72*z})`;
+  b.style.clipPath=`inset(${185*z}px ${600*z}px ${155*z}px 0)`;
+  rise(doc,t,1.7);type(txt,TR,t,2.2,62);txt.innerHTML=txt.textContent.replace('[ко?]','<mark style="background:var(--rt);color:inherit">[ко?]</mark>');
+  const m=out(p(t,2.4,2));lens.style.transform=`translate(${300+420*m}px,${330+190*m}px)`;lens.style.opacity=p(t,2.3,.2)*(1-p(t,5.8,.3));rise(badge,t,6)}}});
+
+// bonus
+scene(53,56.5,{level:'★',name:'Бонус',cap:'І ще дещо в наплічнику',score:[[0,9]],build(s,a){
+ const items=[['map','Мапи життя'],['timeline','Таймлайни з історією'],['shield','Перевірки: нічого не зникло'],['export','Експорт назад у GEDCOM'],['lock','Дерево лишається в тебе'],['dna-private','ДНК помічник не читає']].map(([i,n],k)=>{events.pop.push(a+.2+k*.3);const c=h(s,'win',`left:${230+(k%3)*500}px;top:${200+Math.floor(k/3)*330}px;width:460px;height:290px;text-align:center`,'');const ic=ico(c,i,'left:169px;top:40px',120);h(c,'abs serif','left:20px;right:20px;top:190px;font-size:34px;font-weight:700;line-height:1.25',n);return [c,ic]});
+ return t=>{t-=a;items.forEach(([c,ic],k)=>{rise(c,t,.2+k*.3);ic.stitch(p(t,.3+k*.3,.5))})}}});
+
+// finale
+scene(56.5,60,{score:[[0,9]],build(s,a){
+ const m=stitched(s,'left:582px;top:30px',k=>mark({width:756,progress:k}));
+ const title=stitched(s,'left:630px;top:610px',k=>text('Чий ти?',{width:660,progress:k}));
+ const sub=h(s,'abs serif','left:0;right:0;top:790px;text-align:center;font-size:58px;font-weight:600','Давай зʼясуємо');
+ const url=h(s,'abs','left:0;right:0;top:920px;text-align:center','<span style="font:36px \'JetBrains Mono\';background:var(--ink);color:var(--linen);border-radius:14px;padding:18px 40px">github.com/igor-stop/chyi-ty</span>');
+ events.level.push(a);
+ return t=>{t-=a;m.stitch(p(t,.1,1.5));title.stitch(p(t,1,1));rise(sub,t,1.6);rise(url,t,2)}}});
+
+for(const sc of scenes){if(sc.level)events.level.push(sc.start);(sc.clicks||[]).forEach(c=>events.click.push(sc.start+c))}
+$('#wipe>div').innerHTML=border(20,{width:1110});
+let marked='';
+function render(t){
+ let score=0,cur;
+ for(const sc of scenes){const on=t>=sc.start&&t<sc.end;if(on)cur=sc;sc.el.style.display='none';sc.el.style.clipPath='';
+  for(const [at,v] of sc.score||[]) if(t>=sc.start+at)score=Math.round(score+(v-score)*out(p(t,sc.start+at,.8)))}
+ const i=scenes.indexOf(cur);cur.el.style.display='';cur.update(t);
+ // the border passes over the frame: the old scene stays on its left, the new one shows on its right
+ const w=p(t,cur.start,.4),wipe=$('#wipe');wipe.style.display='none';
+ if(i&&w<1){const x=1920-(1920+88)*w,prev=scenes[i-1];prev.el.style.display='';prev.update(cur.start-.01);
+  prev.el.style.clipPath=`inset(0 ${1920-clamp(x,0,1920)}px 0 0)`;cur.el.style.clipPath=`inset(0 0 0 ${clamp(x+88,0,1920)}px)`;prev.el.style.zIndex=1;cur.el.style.zIndex=2;wipe.style.display='';wipe.style.left=x+'px'}
+ const lv=$('#level');lv.style.display=cur.level?'':'none';
+ if(cur.level){lv.children[0].textContent=cur.level==='★'?'Бонус':'Рівень '+cur.level;lv.children[1].textContent=cur.level==='★'?'':cur.name;rise(lv,t,cur.start+.3)}
+ const c=$('#caption');c.style.display=cur.cap?'':'none';if(cur.cap){c.firstElementChild.textContent=cur.cap;rise(c,t,cur.start+.45)}
+ const hud=cur.level&&cur.level!=='★';$('#score').style.display=hud&&cur.level>=3?'':'none';
+ const pr=$('#progress');pr.style.display=hud?'':'none';
+ if(hud){const k=Math.round((cur.level-1+p(t,cur.start+.3,.6))/8*200)/200;if(k!==marked){pr.innerHTML=mark({width:150,progress:k,ghost:true});marked=k}}
+ const cr=$('#cursor');cr.style.display=cur.cursor?'':'none';
+ if(cur.cursor){const u=t-cur.start,k=cur.cursor;let j=0;while(j<k.length-2&&u>k[j+1][0])j++;const q=p(u,k[j][0],k[j+1][0]-k[j][0]),e=q*q*(3-2*q);
+  cr.style.left=k[j][1]+(k[j+1][1]-k[j][1])*e+'px';cr.style.top=k[j][2]+(k[j+1][2]-k[j][2])*e+'px'}
+ $('#score b').textContent=score;
+}
+</script>
