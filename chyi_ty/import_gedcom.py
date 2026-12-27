@@ -48,7 +48,7 @@ EVENT_NAMES = {
 }
 TREE_TYPES = {"Smart Matching", "Discovery"}  # _TYPE of a MyHeritage source that is somebody else's tree
 TREE_TITLES = ("FamilySearch Family Tree", "Geni World Family Tree")
-BOILERPLATE = r"(Додано|Особа додана)[^\n<]{0,30}(Smart Match|Person Discovery)"
+BOILERPLATE = r"(Додано|Особа додана|Added via)[^\n<]{0,30}(Smart Match|Person Discovery)"
 MAX_DOWNLOAD = 100 * 1024 * 1024
 # record numbers and change dates of the program that made the file
 BOOKKEEPING = {"RIN", "REFN", "_UID", "UID", "CHAN", "_UPD", "_CHANGE", "RFN", "AFN"}
@@ -127,8 +127,9 @@ def gedcom_date(s):
 
 def plain_text(s):
     """A note written as HTML, as plain text. Some text is escaped twice: &amp;lt;br&amp;gt;."""
-    for _ in range(3):  # only entities closed by ";", so that "&copy=1" in a link stays
-        s = re.sub(r"&(#\d+|#x[0-9a-fA-F]+|\w+);", lambda m: html.unescape(m[0]), s)
+    seen = None
+    while s != seen:  # only entities closed by ";", so that "&copy=1" in a link stays
+        seen, s = s, re.sub(r"&(#\d+|#x[0-9a-fA-F]+|\w+);", lambda m: html.unescape(m[0]), s)
     if not re.search(r"</?(p|br|a|span|div|b|i|u|em|strong|font|ul|ol|li|h[1-6])\b[^<>]*>", s, re.I):
         return s.replace("\xa0", " ")
     def anchor(m):
