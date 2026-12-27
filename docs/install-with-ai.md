@@ -26,7 +26,7 @@ Expect a version with a commit. For `command not found` run `uv tool update-shel
 
 Ask where to put the folder, whom the tree is for, that name in the genitive (for Ukrainian text), and whether they have a GEDCOM file.
 
-- With a file: `chyi-ty import FILE.ged FOLDER --root "NAME" --root-genitive "GENITIVE" [--media PICTURES]`. The name is as written in the file. Read the report aloud: pictures that are web links or were not found are not in the tree.
+- With a file: `chyi-ty import FILE.ged FOLDER --root "NAME" --root-genitive "GENITIVE" [--media PICTURES] [--download]`. Add `--download` when the file gives pictures as web links, as MyHeritage does; the links expire. The name is as written in the file. Read the report aloud: pictures that stayed web links or were not found are not in the tree.
 - Without one: `chyi-ty init FOLDER` asks about the person, parents and grandparents. Ask the person first, then pipe the answers in, one per line, an empty line for what they do not know. The order of the questions is in `chyi_ty/init.py`.
 
 Then, in the folder:
