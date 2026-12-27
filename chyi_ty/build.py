@@ -920,6 +920,7 @@ class Vault:
             gens[g].append(i)
         labels = {1: "Parents", 2: "Grandparents", 3: "Great-grandparents", 4: "Great-great-grandparents"}
         out = [yaml(OrderedDict(tags=["navigation"])) + "# Family Tree", "",
+               "```charted-roots\n```", "",
                f"Start with yourself: {self.link(self.t.me)}. "
                "See also: [[Open Questions]], [[Questions for Relatives]], [[Search Log]], [[Photo Album]].", "",
                ]
