@@ -567,6 +567,8 @@ class Import:
         sync(self.out)
         if subprocess.run(["git", "-C", str(self.out), "rev-parse"], capture_output=True).returncode:
             subprocess.run(["git", "init", "-q", str(self.out)], check=True)
+            # the checks on GitHub run on main, whatever git calls the first branch on this computer
+            subprocess.run(["git", "-C", str(self.out), "symbolic-ref", "HEAD", "refs/heads/main"], check=True)
 
 
 def check_new(folder):

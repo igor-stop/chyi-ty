@@ -28,6 +28,8 @@ AI-помічник читає сторінки, з якими працює, т�
    uv tool install git+https://github.com/igor-stop/chyi-ty
    ```
 
+   Поки цей репозиторій приватний, спершу увійди в GitHub акаунтом із доступом до нього: `gh auth login`, потім `gh auth setup-git` ([GitHub CLI](https://cli.github.com)). Якщо термінал потім каже `command not found: chyi-ty`, виконай `uv tool update-shell` і відкрий нове вікно.
+
 2. Експортуй своє дерево у файл GEDCOM зі свого сайту чи програми й створи з нього теку:
 
    ```sh
@@ -48,13 +50,29 @@ AI-помічник читає сторінки, з якими працює, т�
 
    Команда спитає про тебе, батьків і дідів (запитання англійською, відповідай українською). Чого не знаєш, пропускай клавішею Enter.
 
+   Перевір, що все гаразд, і збережи першу версію, щоб було з чим порівнювати зміни:
+
+   ```sh
+   chyi-ty check
+   git add -A
+   git commit -m "Початок родоводу"
+   ```
+
 3. В Obsidian обери **Open folder as vault**, вкажи цю теку й відкрий `Home`.
 
 4. Відкрий ту саму теку у своєму AI-помічнику й попроси, наприклад: «Знайди батьків мого прадіда Івана». Правила для нього вже лежать в `AGENTS.md`.
 
 ### Таймлайни й мапи
 
-В Obsidian: Settings → Community plugins, встанови **Chronos Timeline** і **Maps**, увімкни їх та **Chyi Ty Timeline** (він уже в теці). Потім Settings → Appearance → CSS snippets → `timeline`. Для інтерактивного дерева встанови плагін **Charted Roots**.
+В Obsidian:
+
+1. Settings → Community plugins → Turn on community plugins (якщо ще вимкнені).
+2. Browse → встанови й увімкни **Chronos Timeline** і **Maps**. Увімкни також **Chyi Ty Timeline**: він уже в теці.
+3. Settings → Appearance → CSS snippets → увімкни `timeline`.
+
+Для мап потрібні Obsidian 1.13.1 або новіший і ввімкнений **Bases** у Core plugins. Мапи зʼявляються, коли в місць є координати (`data/places.json`), тож у щойно створеному дереві їх ще немає.
+
+Для інтерактивного дерева є плагін **Charted Roots**. У його налаштуваннях вимкни **Sync on file modify**, інакше він переписує звʼязки на сторінках. Перед `git pull` краще закривати Obsidian.
 
 ## Команди
 
