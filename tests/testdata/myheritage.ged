@@ -1,0 +1,53 @@
+0 HEAD
+1 CHAR UTF-8
+1 SOUR MYHERITAGE
+0 @I1@ INDI
+1 RIN MH:I1
+1 NAME Марко /Прикладенко/
+1 SEX M
+1 OBJE
+2 FILE @SERVER@/a/photo
+2 FORM jpg
+2 _PHOTO_RIN MH:P500001
+2 _PRIM Y
+2 _CUTOUT Y
+2 _PARENTRIN MH:P500002
+1 OBJE
+2 FILE @SERVER@/b/photo
+2 FORM jpg
+2 _PHOTO_RIN MH:P500002
+1 OBJE
+2 FILE @SERVER@/gone
+2 FORM jpg
+2 _PHOTO_RIN MH:P500003
+1 NOTE <p>Шив валянки &amp; чоботи.<br />Потім їздовий.&nbsp;</p>
+1 NOTE &amp;lt;br&amp;gt;Двічі екранована нотатка &amp;amp; все
+1 EVEN
+2 TYPE Military Service
+2 NOTE <p>Піхота</p>
+1 SOUR @S1@
+2 PAGE https://www.myheritage.com/person-1_EXAMPLE
+2 DATA
+3 TEXT Додано через підтвердження Smart Match
+4 CONC &amp;lt;br&amp;gt;Батьки: Панас Прикладенко
+2 EVEN Smart Matching
+1 SOUR @S2@
+1 SOUR @S3@
+2 PAGE арк. 4
+1 SOUR @S4@
+2 PAGE https://www.familysearch.org/tree/person/EXAMPLE
+0 @S1@ SOUR
+1 AUTH Одарка Вигадана
+1 TITL Vyhadani Web Site
+1 _TYPE Smart Matching
+0 @S2@ SOUR
+1 AUTH Одарка Вигадана
+1 TITL Vyhadani Web Site
+1 _TYPE Discovery
+0 @S3@ SOUR
+1 TITL Книга памʼяті села Вигаданого
+1 TEXT <p>Список</p><p>Див. <A href="https://example.org/book" target="_blank">сайт книги</A></p>
+0 @S4@ SOUR
+1 TITL FamilySearch Family Tree
+1 _TYPE Collection
+0 TRLR
