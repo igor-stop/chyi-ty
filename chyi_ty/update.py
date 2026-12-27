@@ -10,7 +10,7 @@ into .chyi-ty/new/ to compare. A file you deleted is not brought back.
 
 --no-upgrade  only update the files of the tree, with the version of the tools you have
 """
-import argparse, json, shutil, subprocess, sys, tempfile
+import argparse, json, re, shutil, subprocess, sys, tempfile
 from importlib import metadata
 from pathlib import Path
 
@@ -20,6 +20,7 @@ from vault import ROOT, TOOLS, settings
 TEMPLATE = TOOLS / "template"
 STATE = ".chyi-ty/template.json"  # what the tools put into the tree last time, the base of the next merge
 NEW = ".chyi-ty/new"              # new versions that could not be merged
+WORKFLOW = ".github/workflows/check.yml"
 ONCE = {"data/history.json", ".obsidian/app.json"}  # data and settings of the owner: only created, never updated
 
 
@@ -50,6 +51,11 @@ def merge(current, base, new):
             f.write_bytes(text.encode("utf-8"))
         r = subprocess.run(["git", "merge-file", "-p", *map(str, files)], capture_output=True)
     return r.stdout.decode("utf-8") if r.returncode == 0 else None
+
+
+def pin(text, ref):
+    """The workflow with this version of the tools. The tools own that line, so it is never a conflict."""
+    return re.sub(r"(igor-stop/chyi-ty@)\S+", lambda m: m[1] + ref, text)
 
 
 def valid(rel, text):
@@ -83,19 +89,23 @@ def sync(tree, ref=None):
                 continue  # the owner deleted it, it stays deleted
             result, what = new, "added"
         elif rel not in ONCE:
-            current = dst.read_text(encoding="utf-8")
+            current = disk = dst.read_text(encoding="utf-8")
+            if rel == WORKFLOW:
+                current, base = pin(current, ref), base and pin(base, ref)
             if current != new and new != base:
                 if current == base:
                     result, what = new, "updated"
                 else:
                     merged = merge(current, base, new) if base is not None else None
                     if merged is not None and valid(rel, merged):
-                        if merged != current:
+                        if merged != disk:
                             result, what = merged, "merged"
                     else:
                         write(aside, new)
                         done["kept"].append(rel)
                         continue
+            elif current != disk:  # only the version of the tools has moved
+                result, what = current, "updated"
         if result is not None:
             write(dst, result)
             done[what].append(rel)

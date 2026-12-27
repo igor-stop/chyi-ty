@@ -50,6 +50,18 @@ class Init(Tree):
         self.assertFalse(self.tree.exists(), out)
 
 
+class NewTree(Tree):
+    def test_branch_is_main_and_check_changes_asks_for_a_commit(self):
+        code, out = run("init.py", self.tree, answers="\n".join(ANSWERS) + "\n")
+        self.assertEqual(code, 0, out)
+        head = subprocess.run(["git", "-C", str(self.tree), "symbolic-ref", "HEAD"], capture_output=True, text=True)
+        self.assertEqual(head.stdout.strip(), "refs/heads/main")
+        code, out = run("check_changes.py", "HEAD", vault=self.tree)
+        self.assertNotEqual(code, 0)
+        self.assertIn("Commit the tree first", out)
+        self.assertNotIn("Traceback", out)
+
+
 class Update(Tree):
     def read(self, rel):
         return (self.tree / rel).read_text(encoding="utf-8")
@@ -75,6 +87,15 @@ class Update(Tree):
         self.assertIn("chyi-ty@" + "a" * 40, self.read(".github/workflows/check.yml"))
         self.assertEqual(sync(self.tree, "b" * 40)["updated"], [".github/workflows/check.yml"])
         self.assertIn("chyi-ty@" + "b" * 40, self.read(".github/workflows/check.yml"))
+
+    def test_version_of_the_checks_follows_in_a_changed_workflow(self):
+        rel = ".github/workflows/check.yml"
+        self.write(rel, self.read(rel) + "\n      - run: echo our own step\n")
+        done = sync(self.tree, "b" * 40)
+        self.assertEqual((done["merged"] + done["updated"], done["kept"]), ([rel], []))
+        self.assertIn("chyi-ty@" + "b" * 40, self.read(rel))
+        self.assertIn("our own step", self.read(rel))
+        self.assertFalse(any(sync(self.tree, "b" * 40).values()))
 
     def test_untouched_file_is_replaced(self):
         self.older("AGENTS.md", "old rules\n")

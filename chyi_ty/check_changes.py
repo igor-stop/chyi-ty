@@ -135,7 +135,15 @@ def check_numbers(base, head, own):
 
 
 def main():
+    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
+        print("usage: chyi-ty check-changes COMMIT, for example HEAD or origin/main")
+        sys.exit(0 if sys.argv[1:] in (["-h"], ["--help"]) else 2)
     base, head = sys.argv[1], "HEAD"
+    for commit in (head, base):
+        if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "-q", "--verify", f"{commit}^{{commit}}"],
+                          capture_output=True).returncode:
+            raise SystemExit(f"chyi-ty check-changes: there is no commit {commit!r} here. "
+                             "Commit the tree first (git add -A, git commit), then compare, for example with HEAD.")
     own, labels = set(), set()
     online = os.environ.get("GITHUB_REPOSITORY") and os.environ.get("GH_TOKEN")
     if online:
