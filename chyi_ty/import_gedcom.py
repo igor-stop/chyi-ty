@@ -550,7 +550,9 @@ class Import:
         save("data/myheritage/media.json", self.media)
         save("data/myheritage/sources.json", {})
         save("data/corrections/facts.json", dict(facts=[], names={}, status=[], parents={},
-             possible_parents=self.fix["possible_parents"], questions=self.fix["questions"], occupations={}, memories=[]))
+             possible_parents=self.fix["possible_parents"], occupations={}, memories=[]))
+        save("data/questions.json", dict(lines=[], questions=[
+            dict(about=i, open=text) for i, texts in self.fix["questions"].items() for text in texts]))
         save("data/corrections/people.json", dict(people={}, families={}, merged_people={}, removed_people={}))
         save("data/corrections/media.json", dict(media={}, media_moves=[], duplicates={}, second_copies={},
              source_pages={}, source_titles={}))
@@ -560,8 +562,7 @@ class Import:
         save("data/coverage.json", dict(read=[]))
         given = root["names"].get("GIVN") or root["name"]
         save("chyi-ty.json", dict(root=dict(id=root["id"], name=given, name_genitive=genitive or given)))
-        for name in ("Questions for Relatives", "Search Log", "Branch Status"):
-            save(f"{name}.md", f"# {name}\n")
+        save("Search Log.md", "# Search Log\n")
         # rules for AI, Obsidian settings and plugin, checks on GitHub, historical events
         sync(self.out)
         if subprocess.run(["git", "-C", str(self.out), "rev-parse"], capture_output=True).returncode:

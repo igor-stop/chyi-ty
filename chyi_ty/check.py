@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Check the vault as it is now: links and scans resolve, every exported file and FamilySearch link is on its
 page, relationships are recorded on both pages, numbers are unique, rows about books read are complete, no merge conflict is left behind,
-a source page marked as verified supports a fact that was looked at. A year in a page title that the page itself
-does not have is a warning.
+a source page marked as verified supports a fact that was looked at, questions and verdicts name people who exist.
 
 What a change loses compared with the previous version is checked by check_changes.py.
 """
@@ -12,12 +11,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import ROOT, Tree, Vault, cr_id
-from corrections import load_corrections, question_errors
+from corrections import load_corrections, load_verdicts, question_errors, verdict_errors
 from coverage import coverage_errors
 from pages import MEDIA_DIRS, MIRROR, ids, links, properties
 
 errors = []
-warnings = []
 
 
 def git_files(*args):
@@ -26,7 +24,6 @@ def git_files(*args):
 
 
 def finish(summary=""):
-    print("".join(f"warning: {w}\n" for w in warnings), end="")
     print(f"{summary}errors: {len(errors)}")
     print("\n".join(errors))
     sys.exit(bool(errors))
@@ -124,17 +121,10 @@ errors += [f"coverage.json: {e}" for e in coverage_errors(coverage, villages)]
 # ---------- a proven fact closes its question ----------
 
 tree = Tree("all")
-by_hand = {name: (ROOT / name).read_text(encoding="utf-8") for name in ("Questions for Relatives.md", "Branch Status.md")}
-errors += question_errors(tree.fix, by_hand, tree.P, tree.F)
+errors += question_errors(tree.fix, tree.fix["lists"], tree.P, tree.F)
+errors += verdict_errors(load_verdicts(ROOT), tree.P)
 
 # ---------- what a page says about itself and about the data ----------
-
-for title, p in props.values():
-    in_title = re.search(r" \(([^()]*\d{4}[^()]*)\)(?: \S+)?$", title)
-    if p.get("cr_type") == "person" and in_title:
-        known = set(re.findall(r"\d{4}", f"{p.get('born', '')} {p.get('died', '')}"))
-        if set(re.findall(r"\d{4}", in_title[1])) - known:
-            warnings.append(f"{title}: the title has a year that born and died do not, rename the page")
 
 vault = Vault(tree, None)
 for m, source in vault.sources.items():

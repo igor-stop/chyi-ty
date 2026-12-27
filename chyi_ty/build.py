@@ -8,6 +8,7 @@
 Safe to re-run: manual edits are merged with new data (git merge-file). If both sides
 changed the same place, your version is kept and a warning is printed. Once the page says what
 it should, `chyi-ty build --keep "Sources/Page.md"` accepts your version and the warning is gone.
+When a name or a year in the title of a person's page changes, the page is renamed and every link with it.
 A generated page of a person, scan, place or branch that is no longer in the tree is removed,
 unless it was edited by hand: then a warning is printed.
 Needs only Python 3.9+ and git.
@@ -19,7 +20,7 @@ from collections import OrderedDict, defaultdict
 from pathlib import Path
 from urllib.parse import urlparse
 
-from corrections import load_corrections, question_text
+from corrections import load_corrections, load_questions, load_verdicts
 from pages import STATUS, safe, yaml
 from vault import ROOT, settings
 from views import Views
@@ -131,6 +132,11 @@ def load_tree():
     fixes["possible_parents"] = {i: [p for p in ps if p in people]
                                  for i, ps in fixes.get("possible_parents", {}).items() if i in people}
     fill_birth_surnames(people, families)
+    fixes["lists"] = load_questions(ROOT)
+    fixes["questions"] = {}  # open questions by person
+    for q in fixes["lists"]["questions"]:
+        if "open" in q:
+            fixes["questions"].setdefault(q["about"], []).append(q["open"])
     # a person imported from a GEDCOM that already had a page keeps its cr_id
     CR_IDS.update({i: p["cr_id"] for i, p in people.items() if p.get("cr_id")})
     return people, families, media, fixes
@@ -402,6 +408,48 @@ def cr_id(key):
     return CR_IDS.get(key) or str(uuid.uuid5(NS, key))
 
 
+def table_row(*cells):
+    return "| " + " | ".join(re.sub(r"(?<!\\)\|", r"\\|", c or "") for c in cells) + " |"
+
+
+# ---------- renaming ----------
+
+def linked_files():
+    """Files that may link to a page. The export and DNA folders are not read."""
+    for f in sorted(ROOT.rglob("*")):
+        parts = f.relative_to(ROOT).parts
+        if (f.suffix in (".md", ".json", ".canvas") and f.is_file()
+                and not {".git", ".claude", ".chyi-ty", ".obsidian", "tests"} & set(parts)
+                and parts[:2] != ("data", "myheritage") and not any("dna" in x.casefold() for x in parts)):
+            yield f
+
+
+def rename_pages(changes):
+    """Rename pages of people, {old title: new title}, together with every link to them."""
+    moves = []
+    for folder in (ROOT / "People", BASE / "People"):
+        for f in sorted(folder.glob("**/*.md")):
+            if f.stem in changes:
+                moves.append((f, f.with_name(changes[f.stem] + ".md")))
+    sources = {f for f, _ in moves}
+    taken = [str(new.relative_to(ROOT)) for _, new in moves if new.exists() and new not in sources]
+    if taken:
+        sys.exit(f"cannot rename, these pages exist: {', '.join(taken)}")
+    olds = "|".join(map(re.escape, sorted(changes, key=len, reverse=True)))
+    link = re.compile(rf"\[\[({olds})(?=[\]|#\\])")
+    for f in linked_files():
+        text = f.read_bytes().decode("utf-8")
+        new = link.sub(lambda m: "[[" + changes[m[1]], text)
+        if new != text:
+            f.write_bytes(new.encode("utf-8"))
+    for i, (old, _) in enumerate(moves):  # two steps: two pages may swap titles
+        old.rename(old.with_name(f"renaming-{i}.tmp"))
+    for i, (old, new) in enumerate(moves):
+        old.with_name(f"renaming-{i}.tmp").rename(new)
+    for old, new in sorted(changes.items()):
+        print(f"renamed {old} -> {new}")
+
+
 # ---------- generator ----------
 
 class Vault:
@@ -444,6 +492,7 @@ class Vault:
         return f"{name} ({married})" if married and married not in name else name
 
     def person_titles(self):
+        """A page keeps the title it has: rename_pages() brings it up to date."""
         wanted = {}
         for i in self.t.ids:
             y = self.years(i)
@@ -451,8 +500,13 @@ class Vault:
         count = defaultdict(int)
         for w in wanted.values():
             count[w.casefold()] += 1
-        out = {i: w if count[w.casefold()] == 1 else f"{w} {i}" for i, w in wanted.items()}
-        return {i: self.existing.get(cr_id(i), w) for i, w in out.items()}
+        out, self.stale = {}, {}
+        for i, w in wanted.items():
+            new = w if count[w.casefold()] == 1 else f"{w} {i}"
+            out[i] = self.existing.get(cr_id(i), new)
+            if out[i] not in (w, f"{w} {i}"):  # a name or a year has changed
+                self.stale[out[i]] = new
+        return out
 
     def link(self, i):
         if i in self.t.inside:
@@ -834,7 +888,7 @@ class Vault:
             out.append(self.embed(avatar, 200))
         out.append(self.family_box(i))
         if t.fix["questions"].get(i):
-            out.append(quote("\n".join("- " + linkify(question_text(q)) for q in t.fix["questions"][i]), "Відкриті питання", "question", ""))
+            out.append(quote("\n".join("- " + linkify(q) for q in t.fix["questions"][i]), "Відкриті питання", "question", ""))
         if i in self.views.people:
             out += [x for x in (self.views.timeline(i), self.views.geography(i)) if x]
         shown = {k for o, e, _ in facts for k in self.event_urls(o, e)} | set(self.loose_links(i)[1])
@@ -898,11 +952,49 @@ class Vault:
         out = [yaml(OrderedDict(tags=["navigation"])) + "# Open Questions", ""]
         for i, qs in self.t.fix["questions"].items():
             if i in self.t.inside:
-                out += [f"- {self.link(i)}: {linkify(question_text(q))}" for q in qs]
+                out += [f"- {self.link(i)}: {linkify(q)}" for q in qs]
         for i, why in self.t.fix["parents"].items():
             if i in self.t.inside:
                 out.append(f"- {self.link(i)}: {why}")
         return "\n".join(out) + "\n"
+
+    def relatives_page(self):
+        data = self.t.fix["lists"]
+        out = [yaml(OrderedDict(tags=["navigation"])) + "# Questions for Relatives"]
+        if data.get("relatives_intro"):
+            out.append(data["relatives_intro"])
+        asked = OrderedDict()
+        for q in data["questions"]:
+            if "ask" in q:
+                asked.setdefault(q["ask"]["who"], []).append(q["ask"]["text"])
+        for who, texts in asked.items():
+            out.append(f"## {who}\n" + "\n".join(f"{n}. {x}" for n, x in enumerate(texts, 1)))
+        return "\n\n".join(out) + "\n"
+
+    def status_page(self):
+        data = self.t.fix["lists"]
+        out = [yaml(OrderedDict(tags=["navigation"])) + "# Branch Status"]
+        if data.get("lines_intro"):
+            out.append(data["lines_intro"])
+        groups = OrderedDict()
+        for x in data["lines"]:
+            gaps = "; ".join(q["gap"]["text"] for q in data["questions"] if "gap" in q and q["gap"]["line"] == x["line"])
+            groups.setdefault(x["group"], []).append(table_row(x["line"], x.get("proven"), x.get("assumed"), gaps))
+        for group, rows in groups.items():
+            out.append(f"## {group}\n\n| Лінія | Підтверджено документом | Припущення або без документа | Що шукати |\n"
+                       "|---|---|---|---|\n" + "\n".join(rows))
+        return "\n\n".join(out) + "\n"
+
+    def verdict_page(self, name, line):
+        out = [yaml(OrderedDict(tags=["navigation"])) + f"# Verdicts - {name}",
+               f"Sources already judged, from `data/verdicts/{name}.json`. The log of the line: [[{line['log']}]]."]
+        for verdict, title, why in (("ruled out", "Ruled out", "Why it is not this person"),
+                                    ("unclear", "Unclear", "What fits and what does not")):
+            rows = [table_row(v["source"], v["for"] if isinstance(v["for"], str) else ", ".join(map(self.link, v["for"])),
+                              v["why"], v["date"]) for v in line["verdicts"] if v["verdict"] == verdict]
+            out.append(f"## {title}" + (f"\n\n| Source | Checked for | {why} | Date |\n|---|---|---|---|\n" + "\n".join(rows)
+                                        if rows else "\n\nNothing yet."))
+        return "\n\n".join(out) + "\n"
 
     def album(self):
         out = [yaml(OrderedDict(tags=["navigation"])) + "# Photo Album", "", "| Photo | People |", "|---|---|"]
@@ -990,7 +1082,7 @@ class Vault:
 
     def remove_orphans(self):
         """Pages made earlier for something that is not in the tree any more."""
-        for folder in ("People", "Sources", "Places", "Branches"):
+        for folder in ("People", "Sources", "Places", "Branches", "Search Log"):
             for base in sorted((BASE / folder).glob("**/*.md")):
                 rel = base.relative_to(BASE).as_posix()
                 if rel in self.written:
@@ -1020,6 +1112,11 @@ class Vault:
             self.write(f"Places/{safe(name)}.md", self.views.place_page(p, cr_id, yaml))
         self.write("Home.md", self.home())
         self.write("Open Questions.md", self.questions())
+        if (DATA / "questions.json").is_file():
+            self.write("Questions for Relatives.md", self.relatives_page())
+            self.write("Branch Status.md", self.status_page())
+        for name, line in load_verdicts(ROOT).items():
+            self.write(f"Search Log/Verdicts - {name}.md", self.verdict_page(name, line))
         self.write("Photo Album.md", self.album())
         self.write("Ancestor Tree.canvas", self.canvas())
         self.stats["people"], self.stats["sources"] = len(self.t.ids), len(self.sources)
@@ -1034,6 +1131,9 @@ def main():
     a.add_argument("--strict", action="store_true", help="fail when a page conflicts with the data or has nothing behind it")
     args = a.parse_args()
     v = Vault(Tree(args.scope), args.media, args.keep)
+    if args.scope == "all" and v.stale:  # a smaller scope tells namesakes apart differently
+        rename_pages(v.stale)
+        v = Vault(Tree(args.scope), args.media, args.keep)
     v.build()
     if args.scope == "all":  # a smaller scope leaves people out, their pages stay
         v.remove_orphans()

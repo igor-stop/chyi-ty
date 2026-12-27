@@ -10,7 +10,7 @@ This folder is a family tree, kept as an Obsidian vault and researched with the 
 - `chyi-ty.json`: the person the tree is built for.
 - `People/*.md`, `Sources/*.md`: the pages. Edit them directly, they are the primary version.
 - `data/myheritage/`: the tree as it was imported, from whatever program. Do not edit.
-- `data/corrections/`: everything learned after the import. `facts.json`: changed facts and names, statuses, open questions, estates and occupations, memories. `people.json`: people and families found in documents, merged and removed people. `media.json`: new and moved scans, duplicates, source titles. `transcriptions.json`: transcriptions. A second candidate for a parent goes to `possible_parents`: the tree keeps one father and one mother per person. People in `removed_people` were taken out on purpose; do not bring them back.
+- `data/corrections/`: everything learned after the import. `facts.json`: changed facts and names, statuses, estates and occupations, memories. A large file may be split, for example `facts-<line>.json`. `people.json`: people and families found in documents, merged and removed people. `media.json`: new and moved scans, duplicates, source titles. `transcriptions.json`: transcriptions. A second candidate for a parent goes to `possible_parents`: the tree keeps one father and one mother per person. People in `removed_people` were taken out on purpose; do not bring them back.
 - `data/places.json`: places, their spellings, coordinates and books of records. `data/views.json`: who gets timelines and which branch pages exist. `data/history.json`: historical events behind the timelines. `Branches/` and `Places/` are made from them. Coordinates need a source; do not guess them.
 - `chyi-ty update` brings newer versions of these rules, the timeline plugin and the checks on GitHub; changes made here are merged. `.chyi-ty/` is its memory, do not edit.
 - `.generated/`: last generated version of the pages, used as the merge base. Do not edit.
@@ -27,13 +27,13 @@ This folder is a family tree, kept as an Obsidian vault and researched with the 
 - For an assumed relationship say three things separately: is the record read correctly, is it the same person, is the relationship shown. Say what would change the conclusion.
 - Dates before 1918 are as written in the registers, usually Old Style. Do not convert them.
 - A fact should show its scan and its link when they exist. Never delete or rename scans.
-- When a question is settled, close it everywhere in the same change: `questions` in `data/corrections/facts.json`, `Questions for Relatives.md`, `Branch Status.md`.
-- A question names the fact that would answer it, so that the check fails once that fact is proven: `{"text": "...", "closes": ["I133 BIRT"]}` in `facts.json`, `%%closes: I133 BIRT%%` on a page written by hand. The fact is `name`, `parents` or an event.
+- Open questions are one list, `data/questions.json`. An entry has any of: `about` and `open` (the person's page and Open Questions), `ask` with `who` and `text` (Questions for Relatives), `gap` with `line` and `text` (Branch Status, whose rows are `lines`). These pages are made from it: do not edit them. When a question is settled, remove or reword its entry.
+- A question names the fact that would answer it, so that the check fails once that fact is proven: `"closes": ["I133 BIRT"]`. The fact is `name`, `parents` or an event.
 
 ## Searching
 - Read `docs/Access Notes.md` first: it says how the sites behave and what their rules allow.
 - Before a search read the page of the village in `Places/` and find the surname in `Search Log.md`.
-- Record every source you looked at in `Search Log.md`: the link, whom you looked for, the result, the date. Keep "ruled out", "unclear" and "not found" apart. For a ruled out source say what exactly does not match, and do not consider it again.
+- Record every source you looked at in `Search Log.md`: the link, whom you looked for, the result, the date. Keep "ruled out", "unclear" and "not found" apart. For a ruled out source say what exactly does not match, and do not consider it again. A ruled out or unclear source goes to `data/verdicts/<line>.json` as `{"log": "Search Log", "verdicts": [{"verdict": "ruled out", "source": "...", "for": ["I133"], "why": "...", "date": "2026-01-31"}]}`; `chyi-ty build` puts it on `Search Log/Verdicts - <line>.md`.
 - Before "not found", check the channels that apply and name the ones checked: the site of the archive, Wikimedia Commons by the case number, Wikisource, FamilySearch (records, catalog, full-text search), the neighbouring parishes.
 - What records of a village exist goes to `records` of the village in `data/places.json`. After reading a book or searching its index, add a row to `data/coverage.json`: book, frames, section and years, whom you looked for, result, surnames of the tree seen, leads.
 - When reading a register page by page, note every surname of the tree, not only the person sought, so the book is not read twice. This costs a lot of tokens: ask the owner first.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The import of a GEDCOM file, on an invented family (testdata/family.ged)."""
-import os, shutil, subprocess, sys, tempfile, unittest
+import json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "chyi_ty"))
@@ -44,6 +44,26 @@ class Import(unittest.TestCase):
         found = [f for f in (self.vault / "People").glob("*.md") if f.name.startswith(name)]
         self.assertEqual(len(found), 1, f"{name}: {found}")
         return found[0].read_text(encoding="utf-8")
+
+    def test_a_new_year_renames_the_page(self):
+        copy = self.dir / "renamed"
+        shutil.copytree(self.vault, copy)
+        old = next(f for f in (copy / "People").glob("Панас Прикладенко*.md")).stem
+        (copy / "Notes.md").write_text(f"See [[{old}|Панаса]].\n", encoding="utf-8")
+        ident = re.search(r'myheritage_id: "?(\w+)', (copy / "People" / f"{old}.md").read_text(encoding="utf-8"))
+        people = json.loads((copy / "data/myheritage/people.json").read_text(encoding="utf-8"))
+        ident = ident[1] if ident else next(i for i, p in people.items() if p["name"].startswith("Панас Прикладенко"))
+        birth = next(e for e in people[ident]["events"] if e["type"] == "BIRT")
+        birth["date"] = "1801"
+        (copy / "data/myheritage/people.json").write_text(json.dumps(people, ensure_ascii=False), encoding="utf-8")
+        code, out = run("build.py", vault=copy)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("WARNING", out)
+        new = next(f for f in (copy / "People").glob("Панас Прикладенко*.md")).stem
+        self.assertIn("1801", new)
+        self.assertEqual((copy / "Notes.md").read_text(encoding="utf-8"), f"See [[{new}|Панаса]].\n")
+        code, out = run("check.py", vault=copy)
+        self.assertEqual(code, 0, out)
 
     def test_checks_pass(self):
         for tool in ("check.py", "check_gedcom.py"):
