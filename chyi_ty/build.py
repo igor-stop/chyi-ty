@@ -711,13 +711,6 @@ class Vault:
                     return ("чоловік" if male else "дружина"), s
         return "родич через шлюб", None
 
-    def kin_en(self, i):
-        g, male = self.t.anc[i], self.t.P[i]["sex"] == "M"
-        if g == 0:
-            return self.t.my_name
-        word = "father" if male else "mother"
-        return "great-" * (g - 2) + "grand" + word if g > 1 else word
-
     def years_ua(self, i):
         """Years for the Ukrainian text of a person page."""
         years = self.years(i) or ""
@@ -927,7 +920,7 @@ class Vault:
             gens[g].append(i)
         labels = {1: "Parents", 2: "Grandparents", 3: "Great-grandparents", 4: "Great-great-grandparents"}
         out = [yaml(OrderedDict(tags=["navigation"])) + "# Family Tree", "",
-               f"Start with yourself: {self.link(self.t.me)}. Chart: [[Ancestor Tree.canvas|Ancestor Tree]]. "
+               f"Start with yourself: {self.link(self.t.me)}. "
                "See also: [[Open Questions]], [[Questions for Relatives]], [[Search Log]], [[Photo Album]].", "",
                ]
         if self.views.config["branches"]:
@@ -1016,36 +1009,6 @@ class Vault:
             out += ["", "## Unidentified", " ".join(self.embed(m, 200) for m in rest)]
         return "\n".join(out) + "\n"
 
-    def canvas(self):
-        t, W, H, GX, GY = self.t, 320, 170, 90, 24
-        nodes, edges, row = [], [], [0]
-
-        def place(i):
-            ps = t.parents(i)
-            ys = [place(p) for p in ps]
-            y = sum(ys) / len(ys) if ys else row[0] * (H + GY)
-            if not ys:
-                row[0] += 1
-            kin = self.kin_en(i)
-            nodes.append(dict(id=i, type="text", x=t.anc[i] * (W + GX), y=round(y), width=W, height=H,
-                              color="5" if t.P[i]["sex"] == "M" else "6",
-                              text=f"**[[{self.title[i]}|{self.display(i)}]]**\n{self.years(i) or 'dates unknown'}\n{kin}"))
-            for p in ps:
-                edges.append(dict(id=f"{i}-{p}", fromNode=i, fromSide="right", toNode=p, toSide="left", toEnd="none",
-                                  **({"label": "assumed"} if i in t.fix["parents"] else {})))
-            for p in [p for p in t.possible_parents(i) if p in t.inside]:
-                nodes.append(dict(id=p, type="text", x=(t.anc[i] + 1) * (W + GX), y=row[0] * (H + GY), width=W, height=H,
-                                  color="5" if t.P[p]["sex"] == "M" else "6",
-                                  text=f"**[[{self.title[p]}|{self.display(p)}]]**\n{self.years(p) or 'dates unknown'}\n"
-                                       f"possible {'father' if t.P[p]['sex'] == 'M' else 'mother'}"))
-                row[0] += 1
-                edges.append(dict(id=f"{i}-{p}", fromNode=i, fromSide="right", toNode=p, toSide="left", toEnd="none",
-                                  label="possible"))
-            return y
-
-        place(self.t.me)
-        return json.dumps(dict(nodes=nodes, edges=edges), ensure_ascii=False, indent=1) + "\n"
-
     # writing
 
     def write(self, rel, text):
@@ -1082,6 +1045,17 @@ class Vault:
 
     def remove_orphans(self):
         """Pages made earlier for something that is not in the tree any more."""
+        chart, base = ROOT / "Ancestor Tree.canvas", BASE / "Ancestor Tree.canvas"  # not made any more
+        if base.exists():
+            # Obsidian rewrites the spaces of a canvas it opens, that is not an edit
+            if chart.exists() and json.loads(chart.read_text(encoding="utf-8")) != json.loads(base.read_text(encoding="utf-8")):
+                self.problem("Ancestor Tree.canvas is not made any more, but it was edited by hand: "
+                             "move what is worth keeping, then delete it")
+            else:
+                if chart.exists():
+                    chart.unlink()
+                    print("removed Ancestor Tree.canvas")
+                base.unlink()
         for folder in ("People", "Sources", "Places", "Branches", "Search Log"):
             for base in sorted((BASE / folder).glob("**/*.md")):
                 rel = base.relative_to(BASE).as_posix()
@@ -1118,7 +1092,6 @@ class Vault:
         for name, line in load_verdicts(ROOT).items():
             self.write(f"Search Log/Verdicts - {name}.md", self.verdict_page(name, line))
         self.write("Photo Album.md", self.album())
-        self.write("Ancestor Tree.canvas", self.canvas())
         self.stats["people"], self.stats["sources"] = len(self.t.ids), len(self.sources)
 
 
