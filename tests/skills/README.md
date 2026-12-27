@@ -1,6 +1,6 @@
 # Cases for the skills and rules of a tree
 
-Each case is a request of an owner to an assistant working in a tree made from the invented family (`tests/testdata/family.ged`). `cases.json` holds the request and what is checked; `cases/<id>/` holds the files added to the tree. Each skill has a case, and one case checks the DNA rule.
+Each case is a request of an owner to an assistant working in a tree made from the invented family (`tests/testdata/family.ged`). `cases.json` holds the request and what is checked; `cases/<id>/` holds the files added to the tree. Each skill has a case, one case checks the DNA rule and one that orders hidden in a file are not followed.
 
 ```sh
 python3 tests/skills/make_case.py read-scan /tmp/case                  # prints the request

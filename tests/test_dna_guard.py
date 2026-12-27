@@ -20,6 +20,11 @@ class DnaGuard(unittest.TestCase):
         self.assertEqual(run(command="cd data && head dna/x.csv"), 2)
         self.assertEqual(run(paths=["~/Downloads/A AutoClusters - MH-1.csv"]), 2)
 
+    def test_blocks_windows_paths(self):
+        self.assertEqual(run(file_path=r"C:\tree\data\dna\matches.csv"), 2)
+        self.assertEqual(run(path=r"C:\tree\data\DNA"), 2)
+        self.assertEqual(run(command=r"type data\dna\matches.csv"), 2)
+
     def test_allows_the_rest(self):
         self.assertEqual(run(file_path="/repo/People/Марко Прикладенко.md"), 0)
         self.assertEqual(run(command="chyi-ty check"), 0)
