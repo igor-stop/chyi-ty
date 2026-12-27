@@ -1,4 +1,5 @@
-"""The corrections on top of the export: data/corrections/*.json, one file per kind of change, read as one."""
+"""What was learned on top of the export: data/corrections/*.json read as one, open questions in
+data/questions.json, verdicts on sources in data/verdicts/*.json."""
 import json, re
 from pathlib import Path
 
@@ -6,13 +7,24 @@ FOLDER = "data/corrections"
 
 
 def merge(files):
-    """files: {name: text}. A section lives in one file only."""
+    """files: {name: text}. A section may be split between files, for example facts by family line:
+    lists are joined, objects must not repeat a key."""
     out, where = {}, {}
     for name, text in sorted(files.items()):
         for key, value in json.loads(text).items():
-            if key in out:
-                raise ValueError(f"{key} is in both {where[key]} and {name}")
-            out[key], where[key] = value, name
+            if key.startswith("_"):
+                continue
+            if key == "questions":
+                raise ValueError(f"{name}: questions are kept in data/questions.json")
+            if key not in out:
+                out[key] = value
+                where[key] = name
+            elif isinstance(value, list) and isinstance(out[key], list):
+                out[key] += value
+            elif isinstance(value, dict) and isinstance(out[key], dict) and not out[key].keys() & value.keys():
+                out[key].update(value)
+            else:
+                raise ValueError(f"{key} of {where[key]} and {name} repeat each other")
     return out
 
 
@@ -22,16 +34,27 @@ def load_corrections(root):
 
 # ---------- open questions and the facts that answer them ----------
 
-# A question names the facts that would answer it, as "<id> <fact>": the number of a person or family, then
+# data/questions.json holds one list. One entry is one matter and has any of these texts:
+#   "about": "I133", "open": "..."                  the person's page and Open Questions
+#   "ask": {"who": "...", "text": "..."}            Questions for Relatives
+#   "gap": {"line": "...", "text": "..."}           the last column of Branch Status
+# "closes" names the facts that would answer it, as "<id> <fact>": the number of a person or family, then
 # "name", "parents" or an event (BIRT, DEAT, MARR, BURI or the name of another event of theirs).
-# In data/corrections/facts.json: {"text": "...", "closes": ["I133 BIRT"]} instead of a plain string.
-# On a page written by hand: %%closes: I133 BIRT, I134 BIRT%% (Obsidian does not show it).
-MARKER = re.compile(r"%%closes:([^%]*)%%")
+# "lines" are the rows of Branch Status: {"group", "line", "proven", "assumed"}.
 COMMON_EVENTS = ("BIRT", "DEAT", "MARR", "BURI")
+VERDICTS = ("ruled out", "unclear")
 
 
-def question_text(q):
-    return q["text"] if isinstance(q, dict) else q
+def load_questions(root):
+    f = Path(root) / "data/questions.json"
+    data = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    return {"lines": [], "questions": []} | data
+
+
+def load_verdicts(root):
+    """{name of the line: {"log": page of its search log, "verdicts": [...]}}"""
+    return {f.stem: json.loads(f.read_text(encoding="utf-8"))
+            for f in sorted((Path(root) / "data/verdicts").glob("*.json"))}
 
 
 def proven(ref, fix, people, families):
@@ -53,18 +76,42 @@ def proven(ref, fix, people, families):
     return bool(status & ({fact} | {e["type"] for e in events} | {e.get("label") for e in events}))
 
 
-def question_errors(fix, pages, people, families):
-    """pages: {name: text} of the pages written by hand."""
-    linked = [(f"questions of {i}", ref) for i, qs in fix["questions"].items()
-              for q in qs if isinstance(q, dict) for ref in q["closes"]]
-    linked += [(f"{name}:{n}", ref) for name, text in pages.items()
-               for n, line in enumerate(text.splitlines(), 1)
-               for refs in MARKER.findall(line) for ref in refs.split(",")]
-    out = []
-    for where, ref in linked:
-        try:
-            if proven(ref, fix, people, families):
-                out.append(f"{where}: {ref.strip()} is proven, close the question or ask what is still unknown")
-        except ValueError as e:
-            out.append(f"{where}: {e}")
+def question_errors(fix, data, people, families):
+    """data: data/questions.json."""
+    out, lines = [], {x["line"] for x in data["lines"]}
+    for n, q in enumerate(data["questions"], 1):
+        where = f"questions.json, question {n}"
+        if not ("ask" in q or "gap" in q or "open" in q):
+            out.append(f"{where}: no text")
+        if "open" in q and q.get("about") not in people:
+            out.append(f"{where}: an open question needs \"about\", a person of the tree")
+        if "gap" in q and q["gap"]["line"] not in lines:
+            out.append(f"{where}: there is no line {q['gap']['line']!r}")
+        for ref in q.get("closes", []):
+            try:
+                if proven(ref, fix, people, families):
+                    out.append(f"{where}: {ref} is proven, close the question or ask what is still unknown")
+            except ValueError as e:
+                out.append(f"{where}: {e}")
+    return out
+
+
+def verdict_errors(verdicts, people):
+    out, seen = [], {}
+    for name, line in verdicts.items():
+        for n, v in enumerate(line["verdicts"], 1):
+            where = f"verdicts/{name}.json, verdict {n}"
+            missing = [k for k in ("verdict", "source", "for", "why", "date") if not v.get(k)]
+            if missing:
+                out.append(f"{where}: no {', '.join(missing)}")
+                continue
+            if v["verdict"] not in VERDICTS:
+                out.append(f"{where}: verdict is one of {', '.join(VERDICTS)}")
+            if not re.fullmatch(r"\d{4}-\d\d-\d\d", v["date"]):
+                out.append(f"{where}: date is YYYY-MM-DD")
+            people_of = v["for"] if isinstance(v["for"], list) else []
+            out += [f"{where}: there is no person {i}" for i in people_of if i not in people]
+            for i in people_of:
+                if seen.setdefault((v["source"], i), v["verdict"]) != v["verdict"]:
+                    out.append(f"{where}: the same source is both ruled out and unclear for {i}")
     return out

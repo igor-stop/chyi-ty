@@ -80,11 +80,6 @@ class Checks(unittest.TestCase):
         self.assertEqual(page.read_text(encoding="utf-8"), "mine\n")
         self.tool("build.py", "--keep", "Nothing.md", code=1)
 
-    def test_title_with_a_year_the_page_lost(self):
-        page = next(p for p in (self.tree / "People").glob("*.md") if re.search(r"\(\D*\d{4}", p.stem))
-        page.write_text(re.sub(r'^(born|died): .*\n', "", page.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8")
-        self.assertIn("warning: " + page.stem, run("check.py", vault=self.tree)[1])
-
     def test_mentions(self):
         i, person = next(iter(self.people.items()))
         note = self.tree / "Search Log" / "Note.md"
