@@ -48,7 +48,8 @@ This folder is a family tree, kept as an Obsidian vault and researched with the 
 - Dates in properties: `YYYY-MM-DD`, `YYYY`, `ABT 1880` or `BEF 1900`.
 - A new source page needs `cr_type: source`, the scan, what it supports, and a transcription in the original spelling.
 - A new number (`N26`, `FN9`, `N0020`) comes from `chyi-ty next-id`.
-- After changes run `chyi-ty build` and `chyi-ty check`; after committing, `chyi-ty check-changes` with the commit to compare with. If the build prints "manual edits conflict with new data", update that page by hand.
+- After changing a fact run `chyi-ty mentions ID`: it lists what was written by hand about the person and may now be out of date.
+- After changes run `chyi-ty build` and `chyi-ty check`; after committing, `chyi-ty check-changes` with the commit to compare with. If the build prints "manual edits conflict with new data", update that page by hand, then run `chyi-ty build --keep "PAGE"`.
 - A relationship disappears only when the owner has agreed to it.
 
 Priority: direct ancestors and their siblings.

@@ -14,7 +14,7 @@ export/upload-by-hand.md      files that have no link and must be attached on th
 
 Record numbers are stable (MyHeritage ids for people, families and pictures), so the file can be made again.
 """
-import argparse, json, re, subprocess, sys
+import argparse, re, subprocess, sys
 from collections import OrderedDict, defaultdict
 from pathlib import Path
 
