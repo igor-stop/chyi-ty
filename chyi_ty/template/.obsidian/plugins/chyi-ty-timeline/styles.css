@@ -27,3 +27,10 @@
 .chyi-ty-tree-more.is-down { left: 50%; bottom: -10px; transform: translateX(-50%); }
 .chyi-ty-tree-more.is-left { left: -14px; top: 50%; transform: translateY(-50%); }
 .chyi-ty-tree-more.is-right { right: -12px; top: 50%; transform: translateY(-50%); }
+.chyi-ty-charted { height: 620px; border: 1px solid var(--background-modifier-border); border-radius: 8px; overflow: hidden; }
+.chyi-ty-charted .workspace-leaf { height: 100%; }
+.chyi-ty-charted .view-header { display: none; }
+/* All charts of Charted Roots use the same SVG ids. When the first one is in a hidden tab, the others lose
+   the names on their cards, so the clipping by id is switched off. */
+.cr-family-chart-view :is(.card-inner, .card-text, .card_image) { clip-path: none; }
+.cr-family-chart-view .text-overflow-mask { display: none; }

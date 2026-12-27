@@ -1,7 +1,9 @@
-const { ItemView, MarkdownRenderChild, MarkdownRenderer, MarkdownView, Plugin } = require("obsidian");
+const { ItemView, MarkdownRenderChild, MarkdownRenderer, MarkdownView, Plugin, WorkspaceLeaf } = require("obsidian");
 
 const VIEW = "chyi-ty-tree";
 const ICON = "git-fork";
+const CHARTED = "charted-roots";
+const CHARTED_VIEW = "canvas-roots-family-chart";
 
 // Obsidian loads a plugin without a module folder of its own, so history.js and tree.js are read and run here.
 // Chronos (5.3.0) can leave a timeline that has a default view drawn but hidden until its width changes:
@@ -85,6 +87,34 @@ module.exports = class ChyiTyTimeline extends Plugin {
       context.addChild(child);
     });
 
+    // ```charted-roots``` shows the chart of the plugin Charted Roots, which has no block of its own:
+    // its view gets a leaf that stands in the page and not among the tabs.
+    this.registerMarkdownCodeBlockProcessor(CHARTED, (source, el, context) => {
+      const child = new MarkdownRenderChild(el);
+      let leaf;
+      let closed = false;
+      child.register(() => {
+        closed = true;
+        if (leaf) {
+          leaf.detach();
+          leaf.containerEl.remove();
+        }
+      });
+      context.addChild(child);
+      el.addClass("chyi-ty-charted");
+      this.app.workspace.onLayoutReady(() => window.setTimeout(async () => {
+        if (closed) return;
+        if (!this.app.plugins.plugins[CHARTED]) {
+          el.setText("Увімкни плагін Charted Roots, щоб побачити дерево.");
+          return;
+        }
+        leaf = new WorkspaceLeaf(this.app);
+        el.appendChild(leaf.containerEl);
+        const id = source.trim() === "root" ? this.root() : this.personOf(context.sourcePath);
+        await leaf.setViewState({ type: CHARTED_VIEW, state: { rootPersonId: id, ancestryDepth: 2, progenyDepth: 2 } });
+      }, 300));
+    });
+
     this.addRibbonIcon(ICON, "Родинне дерево", () => this.openTree(this.app.workspace.getActiveFile()));
     this.addCommand({ id: "open-tree", name: "Родинне дерево", callback: () => this.openTree(this.app.workspace.getActiveFile()) });
     // A button in the header of every person's page.
@@ -165,6 +195,11 @@ module.exports = class ChyiTyTimeline extends Plugin {
   }
 
   async openTree(file) {
+    const charted = this.app.plugins.plugins[CHARTED];
+    if (charted && charted.activateFamilyChartView) {
+      charted.activateFamilyChartView(this.personOf(file ? file.path : ""));
+      return;
+    }
     const leaf = this.app.workspace.getLeavesOfType(VIEW)[0] || this.app.workspace.getLeaf("tab");
     await leaf.setViewState({ type: VIEW, active: true, state: { id: this.personOf(file ? file.path : "") } });
     this.app.workspace.revealLeaf(leaf);
