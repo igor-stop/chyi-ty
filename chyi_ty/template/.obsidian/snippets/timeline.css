@@ -1,0 +1,11 @@
+/* Chronos timelines: historical periods are narrow, so their names are written downwards. */
+.chronos-timeline-container .vis-item.vis-background .vis-item-content {
+	writing-mode: vertical-rl;
+	white-space: nowrap;
+	font-size: 11px;
+	padding: 4px 1px;
+	opacity: 0.8;
+}
+.chronos-timeline-container .vis-custom-time-marker {
+	writing-mode: vertical-rl;
+}

@@ -1,0 +1,33 @@
+"""The chyi-ty command: one name for all the tools. Run it inside the folder of a family tree.
+
+    chyi-ty import FILE.ged NEW_FOLDER   start a tree from a GEDCOM file
+    chyi-ty build                        make the pages from the data, manual edits are kept
+    chyi-ty check                        links, relationships, numbers, books read
+    chyi-ty check-changes COMMIT         what is lost compared with a commit, for example origin/main
+    chyi-ty export                       GEDCOM into export/
+    chyi-ty check-gedcom                 that the export loses nothing
+    chyi-ty compare BEFORE.ged AFTER.ged  two exports with each other
+    chyi-ty next-id                      free numbers for people, families and scans
+
+chyi-ty COMMAND --help says more. CHYI_TY_VAULT points at a tree in another folder.
+"""
+import subprocess, sys
+from pathlib import Path
+
+COMMANDS = {"import": "import_gedcom", "build": "build", "check": "check", "check-changes": "check_changes",
+            "export": "gedcom", "check-gedcom": "check_gedcom", "compare": "roundtrip", "next-id": "next_id"}
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return
+    if args[0] == "--version":
+        from chyi_ty import __version__
+        print(__version__)
+        return
+    if args[0] not in COMMANDS:
+        raise SystemExit(f"chyi-ty: no command {args[0]!r}\n\n{__doc__.strip()}")
+    script = Path(__file__).resolve().parent / f"{COMMANDS[args[0]]}.py"
+    sys.exit(subprocess.run([sys.executable, str(script), *args[1:]]).returncode)

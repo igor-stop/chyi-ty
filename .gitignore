@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+dist/
+.venv/
+# a family tree never belongs in this repository
+/data/
+/People/
+/Sources/
+/Scans/
+/Photos/
+/Portraits/
+*.ged
+!tests/testdata/*.ged

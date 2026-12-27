@@ -1,0 +1,13 @@
+.DS_Store
+.trash/
+__pycache__/
+# made by chyi-ty export
+export/
+# personal Obsidian settings; the timeline plugin is part of the tree
+.obsidian/workspace*.json
+.obsidian/appearance.json
+.obsidian/community-plugins.json
+.obsidian/core-plugins.json
+.obsidian/graph.json
+.obsidian/plugins/*
+!.obsidian/plugins/chyi-ty-timeline/

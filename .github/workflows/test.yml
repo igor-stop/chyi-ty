@@ -1,0 +1,33 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests
+      - name: The installed command starts a tree
+        run: |
+          pip install --quiet .
+          cd "$(mktemp -d)"
+          chyi-ty import "$GITHUB_WORKSPACE/tests/testdata/family.ged" tree
+          cd tree
+          chyi-ty build
+          git add -A
+          chyi-ty check
+          chyi-ty check-gedcom
