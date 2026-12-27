@@ -1,10 +1,11 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "chyi_ty"))
 
-from corrections import merge, question_errors, verdict_errors
+from corrections import load_corrections, merge, question_errors, verdict_errors
 
 PEOPLE = {"I1": {"events": [{"type": "BIRT"}], "parents_family": ["F1"]}}
 
@@ -48,6 +49,15 @@ class Questions(unittest.TestCase):
         self.assertEqual(merge({"a.json": '{"facts": [1], "names": {"I1": 1}}', "b.json": '{"facts": [2]}'})["facts"], [1, 2])
         with self.assertRaises(ValueError):
             merge({"a.json": '{"names": {"I1": 1}}', "b.json": '{"names": {"I1": 2}}'})
+
+    def test_questions_in_the_old_place(self):
+        old = '{"questions": {"I1": ["?"]}}'
+        self.assertIn("questions", merge({"facts.json": old}))  # an older version is still compared with
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "data/corrections").mkdir(parents=True)
+            (Path(tmp) / "data/corrections/facts.json").write_text(old, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_corrections(tmp)
 
 
 if __name__ == "__main__":
