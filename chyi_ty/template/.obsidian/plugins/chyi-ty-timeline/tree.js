@@ -41,93 +41,163 @@ function index(people) {
   return all;
 }
 
-// Places the cards around one person: ancestors above, brothers and sisters to the left,
-// spouses to the right, descendants below. Returns { cards, lines, width, height, focus }.
-function layout(all, focusId, up, down) {
-  const { w, h, gapX, gapY } = CARD;
-  const cards = [];
-  const lines = [];
-  const step = h + gapY;
-  const put = (id, x, y, role) => cards.push({ id, x, y, role });
-
-  const span = (id, next, depth) => {
-    const ids = depth > 0 ? next(id) : [];
-    return Math.max(w, ids.reduce((sum, i) => sum + span(i, next, depth - 1), 0) + gapX * Math.max(0, ids.length - 1));
-  };
-  const spread = (ids, center, next, depth, place) => {
-    const widths = ids.map((id) => span(id, next, depth));
-    let x = center - (widths.reduce((a, b) => a + b, 0) + gapX * (ids.length - 1)) / 2;
-    return ids.map((id, i) => {
-      const middle = x + widths[i] / 2;
-      place(id, middle);
-      x += widths[i] + gapX;
-      return middle;
-    });
-  };
-  const parentsOf = (id) => all.get(id).parents;
-  const childrenOf = (id) => all.get(id).children;
-
-  const ancestors = (id, center, y, depth) => {
-    if (depth <= 0 || !parentsOf(id).length) return;
-    const middles = spread(parentsOf(id), center, parentsOf, depth - 1, (parent, middle) => {
-      put(parent, middle - w / 2, y - step, "ancestor");
-      ancestors(parent, middle, y - step, depth - 1);
-    });
-    const bar = y - gapY / 2;
-    for (const middle of middles) lines.push([[middle, y - step + h], [middle, bar], [center, bar], [center, y]]);
-  };
-  const descendants = (id, center, y, depth) => {
-    if (depth <= 0 || !childrenOf(id).length) return;
-    const middles = spread(childrenOf(id), center, childrenOf, depth - 1, (child, middle) => {
-      put(child, middle - w / 2, y + step, "descendant");
-      descendants(child, middle, y + step, depth - 1);
-    });
-    const bar = y + h + gapY / 2;
-    for (const middle of middles) lines.push([[center, y + h], [center, bar], [middle, bar], [middle, y + step]]);
-  };
-
-  const focus = all.get(focusId);
-  put(focusId, -w / 2, 0, "focus");
-  ancestors(focusId, 0, 0, up);
-  descendants(focusId, 0, 0, down);
-
-  focus.spouses.forEach((id, i) => {
-    const x = w / 2 + gapX + i * (w + gapX);
-    put(id, x, 0, "spouse");
-    lines.push([[x - gapX, h / 2], [x, h / 2]]);
-  });
-  if (up > 0) {
-    [...focus.siblings].reverse().forEach((id, i) => {
-      const x = -w / 2 - (i + 1) * (w + gapX);
-      const other = all.get(id);
-      const half = other.father !== focus.father || other.mother !== focus.mother;
-      put(id, x, 0, half ? "half" : "sibling");
-      lines.push([[x + w / 2, 0], [x + w / 2, -gapY / 2], [0, -gapY / 2]]);
-    });
+// A part of the tree: cards, lines and how far each row reaches. Its own person stands at x = 0.
+class Part {
+  constructor() {
+    Object.assign(this, { cards: [], lines: [], rows: new Map() });
   }
 
-  const left = Math.min(...cards.map((c) => c.x));
-  const top = Math.min(...cards.map((c) => c.y));
-  for (const c of cards) { c.x -= left; c.y -= top; }
+  reserve(row, from, to) {
+    const [min, max] = this.rows.get(row) || [Infinity, -Infinity];
+    this.rows.set(row, [Math.min(min, from), Math.max(max, to)]);
+  }
+
+  put(id, row, role) {
+    this.cards.push({ id, x: 0, row, role });
+    this.reserve(row, -CARD.w / 2, CARD.w / 2);
+    return this;
+  }
+
+  // How far to the right another part has to move to stand to the right of this one.
+  room(other) {
+    let shift = -Infinity;
+    for (const [row, [min]] of other.rows) {
+      if (this.rows.has(row)) shift = Math.max(shift, this.rows.get(row)[1] + CARD.gapX - min);
+    }
+    return shift;
+  }
+
+  add(other, dx) {
+    for (const card of other.cards) this.cards.push({ ...card, x: card.x + dx });
+    for (const points of other.lines) this.lines.push(points.map(([x, y]) => [x + dx, y]));
+    for (const [row, [min, max]] of other.rows) this.reserve(row, min + dx, max + dx);
+  }
+}
+
+// Places the cards around one person: ancestors above, brothers and sisters to the left,
+// spouses to the right, descendants below. `opened` holds what the reader has opened besides that:
+// "siblings ID", "family ID" (spouses and children) and "parents ID".
+// Returns { cards, lines, width, height, focus }.
+function layout(all, focusId, up, down, opened = new Set()) {
+  const { w, h, gapX, gapY } = CARD;
+  const step = h + gapY;
+  const beside = w + gapX;
+  const top = (row) => row * step;
+  const isOpen = (what, id) => opened.has(`${what} ${id}`);
+
+  // the person and the descendants
+  const downwards = (id, row, depth, role, withSpouses = isOpen("family", id)) => {
+    const part = new Part().put(id, row, role);
+    if (depth > 0 || isOpen("family", id)) {
+      const children = new Part();
+      const at = [];
+      for (const child of all.get(id).children) {
+        const next = downwards(child, row + 1, depth - 1, "descendant");
+        const x = at.length ? children.room(next) : 0;
+        children.add(next, x);
+        at.push(x);
+      }
+      const middle = at.length ? (at[0] + at[at.length - 1]) / 2 : 0;
+      part.add(children, -middle);
+      const bar = top(row + 1) - gapY / 2;
+      for (const x of at) part.lines.push([[0, top(row) + h], [0, bar], [x - middle, bar], [x - middle, top(row + 1)]]);
+    }
+    if (withSpouses) {
+      all.get(id).spouses.forEach((spouse, i) => {
+        part.add(new Part().put(spouse, row, "spouse"), (i + 1) * beside);
+        part.lines.push([[w / 2 + i * beside, top(row) + h / 2], [w / 2 + i * beside + gapX, top(row) + h / 2]]);
+      });
+    }
+    return part;
+  };
+
+  // Adds the brothers and sisters on one side (-1 left, 1 right), each with an opened family.
+  const siblings = (part, id, row, side) => {
+    const person = all.get(id);
+    const ids = side < 0 ? [...person.siblings].reverse() : person.siblings;
+    for (const sibling of ids) {
+      const other = all.get(sibling);
+      const half = other.father !== person.father || other.mother !== person.mother;
+      const next = downwards(sibling, row, 0, half ? "half" : "sibling");
+      const x = side < 0 ? -next.room(part) : part.room(next);
+      part.add(next, x);
+      part.lines.push([[x, top(row)], [x, top(row) - gapY / 2], [0, top(row) - gapY / 2], [0, top(row)]]);
+    }
+  };
+
+  // Puts the parents, with all that is above and beside them, over a part whose person is `id`.
+  const parents = (part, id, row, depth) => {
+    if (depth <= 0 && !isOpen("parents", id)) return;
+    const person = all.get(id);
+    const sides = person.parents.map((parent) => (parent === person.mother ? 1 : -1));
+    const above = person.parents.map((parent, i) => {
+      const next = new Part().put(parent, row - 1, "ancestor");
+      next.reserve(row, 0, 0); // the line down to the child
+      if (isOpen("siblings", parent)) siblings(next, parent, row - 1, sides[i]);
+      parents(next, parent, row - 1, depth - 1);
+      return next;
+    });
+    const out = above.map((next, i) => Math.max(0, sides[i] < 0 ? next.room(part) : part.room(next)));
+    if (above.length === 2) {
+      const apart = Math.max(beside / 2, ...out, above[0].room(above[1]) / 2);
+      out.fill(apart);
+    } else if (above.length && out[0] <= beside / 2 + 1) {
+      // The person itself is below, not beside: a lone parent stands right above when nothing is in the way.
+      const free = [...above[0].rows].every(([r, [min, max]]) => r < row || (r === row && min === 0 && max === 0));
+      if (free) out[0] = 0;
+    }
+    const bar = top(row) - gapY / 2;
+    above.forEach((next, i) => {
+      const x = sides[i] * out[i];
+      part.add(next, x);
+      part.lines.push([[x, top(row - 1) + h], [x, bar], [0, bar], [0, top(row)]]);
+    });
+  };
+
+  const tree = downwards(focusId, 0, down, "focus", false);
+  // The parents of a spouse may be opened too, so spouses come after everything on their left.
+  const spouses = all.get(focusId).spouses.map((id) => {
+    const part = new Part().put(id, 0, "spouse");
+    if (isOpen("siblings", id)) siblings(part, id, 0, 1);
+    parents(part, id, 0, 0);
+    return part;
+  });
+  if (up > 0) siblings(tree, focusId, 0, -1);
+  parents(tree, focusId, 0, up);
+  let last = 0;
+  for (const part of spouses) {
+    const x = tree.room(part);
+    tree.add(part, x);
+    tree.lines.push([[last + w / 2, h / 2], [x - w / 2, h / 2]]);
+    last = x;
+  }
+
+  const left = Math.min(...tree.cards.map((c) => c.x)) - w / 2;
+  const first = Math.min(...tree.cards.map((c) => c.row));
+  const cards = tree.cards.map((c) => ({ id: c.id, role: c.role, x: c.x - w / 2 - left, y: top(c.row - first) }));
   return {
     cards,
-    lines: lines.map((points) => points.map(([x, y]) => [x - left, y - top])),
+    lines: tree.lines.map((points) => points.map(([x, y]) => [x - left, y - top(first)])),
     width: Math.max(...cards.map((c) => c.x)) + w,
     height: Math.max(...cards.map((c) => c.y)) + h,
-    focus: { x: -left, y: h / 2 - top },
+    focus: { x: -left, y: h / 2 - top(first) },
   };
 }
 
 // host: { people() -> index, root, open(person), portrait(person) -> url or null }
 class Tree {
   constructor(el, host, id, onFocus = () => {}) {
-    Object.assign(this, { el, host, id, onFocus, up: 3, down: 2, past: [] });
+    Object.assign(this, { el, host, id, onFocus, up: 3, down: 2, past: [], opened: new Set() });
     el.classList.add("chyi-ty-tree");
     this.bar = this.make("div", "chyi-ty-tree-bar", el);
     this.window = this.make("div", "chyi-ty-tree-window", el);
     this.canvas = this.make("div", "chyi-ty-tree-canvas", this.window);
     this.back = this.button("←", "Назад", () => this.past.length && this.focus(this.past.pop(), false));
-    this.button("⌂", "До головної людини дерева", () => this.focus(host.root));
+    this.button("⌂", "До головної людини дерева", () => {
+      this.opened.clear();
+      if (this.id === host.root) this.draw();
+      else this.focus(host.root);
+    });
     this.counter("Предки", "up");
     this.counter("Нащадки", "down");
     this.button("−", "Зменшити", () => this.zoom(1 / 1.25));
@@ -173,7 +243,21 @@ class Tree {
     this.draw();
   }
 
-  draw() {
+  // Opens or closes relatives of one card, which stays where it is on the screen.
+  toggle(what, { id, x, y }) {
+    const key = `${what} ${id}`;
+    if (!this.opened.delete(key)) this.opened.add(key);
+    const screen = [this.x + x * this.scale, this.y + y * this.scale];
+    this.draw(false);
+    const now = this.plan.cards.filter((c) => c.id === id)
+      .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    if (!now) return;
+    this.x = screen[0] - now.x * this.scale;
+    this.y = screen[1] - now.y * this.scale;
+    this.move();
+  }
+
+  draw(fit = true) {
     const all = this.host.people();
     this.canvas.replaceChildren();
     this.back.disabled = !this.past.length;
@@ -182,7 +266,7 @@ class Tree {
       this.make("p", "chyi-ty-tree-empty", this.canvas, "Людину не знайдено.");
       return;
     }
-    this.plan = layout(all, this.id, this.up, this.down);
+    this.plan = layout(all, this.id, this.up, this.down, this.opened);
     const { cards, lines, width, height } = this.plan;
     const svg = this.canvas.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("width", width);
@@ -195,10 +279,11 @@ class Tree {
     this.canvas.appendChild(svg);
     const shown = new Set(cards.map((c) => c.id));
     for (const place of cards) this.card(all.get(place.id), place, shown);
-    this.fit(0.5);
+    if (fit) this.fit(0.5);
   }
 
-  card(person, { x, y, role }, shown) {
+  card(person, place, shown) {
+    const { x, y, role } = place;
     const el = this.make("div", `chyi-ty-tree-card is-${role} is-${person.sex || "unknown"}`, this.canvas);
     Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${CARD.w}px`, height: `${CARD.h}px` });
     const url = this.host.portrait(person);
@@ -219,9 +304,28 @@ class Tree {
       }, el);
       open.className = "chyi-ty-tree-open";
     }
-    // Relatives that do not fit into this view: a click on the card shows them.
-    if (person.parents.some((id) => !shown.has(id))) this.make("span", "chyi-ty-tree-more is-up", el, "▲");
-    if (person.children.some((id) => !shown.has(id))) this.make("span", "chyi-ty-tree-more is-down", el, "▼");
+    // Relatives that are not shown yet, and those opened before.
+    const more = (what, side, sign, title, ids) => {
+      const open = this.opened.has(`${what} ${person.id}`);
+      const hidden = ids.filter((id) => !shown.has(id)).length;
+      if (!open && !hidden) return;
+      const button = this.button(open ? "−" : sign || `+${hidden}`, `${open ? "Сховати" : "Показати"} ${title}`, (event) => {
+        event.stopPropagation();
+        this.toggle(what, place);
+      }, el);
+      button.className = `chyi-ty-tree-more is-${side}`;
+    };
+    const { spouses } = this.host.people().get(this.id);
+    const beside = role === "spouse" && spouses.includes(person.id) && y === this.plan.focus.y - CARD.h / 2;
+    const isMother = [...shown].some((id) => this.host.people().get(id).mother === person.id);
+    const side = beside || isMother ? "right" : "left";
+    if (role === "ancestor" || beside) {
+      more("siblings", side, "", "братів і сестер", person.siblings);
+      more("parents", "up", "▲", "батьків", person.parents);
+    }
+    if (["sibling", "half", "descendant"].includes(role)) {
+      more("family", "down", "▼", "сімʼю", [...person.spouses, ...person.children]);
+    }
   }
 
   fit(least) {
