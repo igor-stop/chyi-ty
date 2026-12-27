@@ -1,0 +1,35 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # newer images have no Python 3.9, the version that comes with macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests
+      - name: The installed command starts a tree
+        run: |
+          pip install --quiet .
+          cd "$(mktemp -d)"
+          chyi-ty import "$GITHUB_WORKSPACE/tests/testdata/family.ged" tree
+          cd tree
+          chyi-ty build
+          git add -A
+          chyi-ty check
+          chyi-ty check-gedcom

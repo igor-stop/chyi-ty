@@ -1,0 +1,24 @@
+{
+ "_about": "Well-known historical events shown behind the life timelines. Edit freely: the chyi-ty-timeline plugin reads this file, nothing has to be rebuilt. from/to: YYYY, YYYY-MM or YYYY-MM-DD (new style); no 'to' means a single date. area: russia = lands of the Russian Empire, ussr = Soviet Ukraine, lemko = Lemko region (Poland); no area = shown to everyone.",
+ "events": [
+  {"from": "1861-03", "uk": "Скасування кріпацтва", "en": "Serfdom abolished", "area": "russia"},
+  {"from": "1877-04", "to": "1878-03", "uk": "Російсько-турецька війна", "en": "Russo-Turkish War", "area": "russia"},
+  {"from": "1904-02", "to": "1905-09", "uk": "Російсько-японська війна", "en": "Russo-Japanese War", "area": "russia", "color": "orange"},
+  {"from": "1905-10", "to": "1907-06", "uk": "Революція 1905–1907", "en": "Revolution of 1905", "area": "russia", "color": "purple"},
+  {"from": "1914-08", "to": "1918-11", "uk": "Перша світова війна", "en": "First World War", "color": "orange"},
+  {"from": "1918-11", "to": "1921-11", "uk": "Революція і війна за незалежність (1917–1921)", "en": "Revolution and war of independence (1917–1921)", "area": "russia", "color": "purple"},
+  {"from": "1921-11", "to": "1923-06", "uk": "Голод 1921–1923", "en": "Famine of 1921–1923", "area": "ussr", "color": "red"},
+  {"from": "1929-01", "to": "1932-03", "uk": "Колективізація", "en": "Collectivisation", "area": "ussr", "color": "yellow"},
+  {"from": "1932-04", "to": "1933-11", "uk": "Голодомор", "en": "Holodomor", "area": "ussr", "color": "red"},
+  {"from": "1937-07", "to": "1938-11", "uk": "Великий терор", "en": "Great Terror", "area": "ussr", "color": "purple"},
+  {"from": "1939-09", "to": "1945-09", "uk": "Друга світова війна", "en": "Second World War", "color": "orange"},
+  {"from": "1941-09", "to": "1943-09", "uk": "Нацистська окупація", "en": "Nazi occupation", "area": "ussr", "color": "pink"},
+  {"from": "1944-10", "to": "1946-08", "uk": "Переселення лемків до УРСР", "en": "Resettlement of Lemkos to the Ukrainian SSR", "area": "lemko", "color": "blue"},
+  {"from": "1946-07", "to": "1947-12", "uk": "Голод 1946–1947", "en": "Famine of 1946–1947", "area": "ussr", "color": "red"},
+  {"from": "1947-04", "to": "1947-07", "uk": "Операція «Вісла»", "en": "Operation Vistula", "area": "lemko", "color": "blue"},
+  {"from": "1986-04-26", "uk": "Чорнобильська катастрофа", "en": "Chornobyl disaster"},
+  {"from": "1991-08-24", "uk": "Незалежність України", "en": "Independence of Ukraine"},
+  {"from": "2014-02", "uk": "Початок війни Росії проти України", "en": "Russia's war against Ukraine begins"},
+  {"from": "2022-02-24", "uk": "Повномасштабне вторгнення", "en": "Full-scale invasion"}
+ ]
+}
