@@ -12,7 +12,7 @@ description: How to look for a person in archives, church registers and online d
 - Search by name in every index there is before turning pages: FamilySearch records and full-text search, the collections named in `docs/Access Notes.md`, the leads left in `data/coverage.json`. An index noted as not searched yet comes first.
 - Before a long search (page turning, many cases), tell the owner how much there is to look through and about how long it will take.
 - Before "not found", check the channels that apply and name the ones checked: the site of the archive, Wikimedia Commons by the case number, Wikisource, FamilySearch (records, catalog by DGS number, images, full-text search), the neighbouring parishes.
-- When reading a register page by page, note every surname of the tree, not only the person sought, so the book is not read twice. This costs a lot of tokens: ask the owner first.
+- Reading a register page by page costs a lot of tokens: ask the owner first. While reading, note every surname of the tree, not only the person sought, so the book is not read twice.
 - Stop rule: after two checks of a hypothesis that bring no new lead, change the route or stop, and record in the log of the line what would justify coming back.
 
 ## Asking an archive
