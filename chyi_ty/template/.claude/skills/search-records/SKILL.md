@@ -15,6 +15,9 @@ description: How to look for a person in archives, church registers and online d
 - When reading a register page by page, note every surname of the tree, not only the person sought, so the book is not read twice. This costs a lot of tokens: ask the owner first.
 - Stop rule: after two checks of a hypothesis that bring no new lead, change the route or stop, and record in the log of the line what would justify coming back.
 
+## Asking an archive
+- When a book is not online, draft a request for the owner to send: the institution, the settlement and parish, the kind of record and the years, the person and known relatives, what was already checked and the case number if known. Ask for a copy of the whole entry with the page headings, and for the cost before paid work starts.
+
 ## After
 - Record every source you looked at in the log of the line: the link, whom you looked for, the result, the date. Keep "ruled out", "unclear" and "not found" apart.
 - A ruled out or unclear source goes to `data/verdicts/<line>.json`; `why` says what exactly does not match. `chyi-ty build` puts it on `Search Log/Verdicts - <line>.md`:
