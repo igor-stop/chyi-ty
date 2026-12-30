@@ -13,6 +13,7 @@ description: Where each kind of change goes and which formats it needs. Read bef
 - A new source page needs `cr_type: source`, the scan, what it supports, and a transcription in the original spelling.
 
 ## `data/corrections/`: everything learned after the import
+- The files in `data/` grow large: do not read one whole. Find the entry with grep and read only the lines around it.
 - `facts-<line>.json`: changed facts and names, statuses, estates and occupations of one family line; `facts.json`: the same for people of no line, and memories.
 - `people.json`: people and families found in documents, merged and removed people. People in `removed_people` were taken out on purpose; do not bring them back.
 - `media.json`: new and moved scans, duplicates, source titles. `transcriptions.json`: transcriptions.
