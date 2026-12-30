@@ -6,6 +6,8 @@ description: Where each kind of change goes and which formats it needs. Read bef
 
 ## Pages
 - Do not rename pages of people by hand: `chyi-ty build` renames a page with all links to it when the name or a year in its title changes.
+- Before accepting a relationship from records, name the other person it could be and where you looked for them, or say that you did not look.
+- Copies, indexes and trees made from one record are one witness, not several. For a memory note who told it and whether they saw it or heard it.
 - Record a relationship on both pages: in the properties (`father`, `mother`, `spouse`, `children` and the matching `*_id`) and in the "Родина" block. `*_id` equals the other person's `cr_id`.
 - Dates in properties: `YYYY-MM-DD`, `YYYY`, `ABT 1880` or `BEF 1900`.
 - A new source page needs `cr_type: source`, the scan, what it supports, and a transcription in the original spelling.
