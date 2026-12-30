@@ -6,12 +6,11 @@ Do not send the tree, the GEDCOM or names from it anywhere: they hold data about
 
 ## 1. What is there already
 
-Check `git --version`, `uv --version` and, while this repository is private, `gh auth status`. Say what is missing and ask before installing it.
+Check `git --version` and `uv --version`. Say what is missing and ask before installing it.
 
 - git on a Mac: `xcode-select --install`, the person confirms in a window.
 - uv: https://docs.astral.sh/uv/getting-started/installation/. It finds or downloads Python itself.
 - Obsidian: https://obsidian.md/download, the person installs it.
-- GitHub, only while the repository is private: the person signs in with `gh auth login`. With several accounts the active one must be the one with access (`gh auth switch`). Then run `gh auth setup-git`.
 
 ## 2. The command
 

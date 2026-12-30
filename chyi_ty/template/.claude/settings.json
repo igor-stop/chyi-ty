@@ -1,6 +1,11 @@
 {
   "permissions": {
-    "deny": ["Read(data/dna/**)"]
+    "deny": [
+      "Read(data/dna/**)",
+      "Edit(/data/myheritage/**)",
+      "Edit(/.generated/**)",
+      "Bash(gh repo edit*--visibility*)"
+    ]
   },
   "hooks": {
     "PreToolUse": [

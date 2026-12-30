@@ -38,4 +38,4 @@ description: Where each kind of change goes and which formats it needs. Read bef
 
 ## Afterwards
 - Run `chyi-ty mentions ID` after changing a fact: it lists what was written by hand about the person and may now be out of date.
-- If the build prints "manual edits conflict with new data", update that page by hand, then run `chyi-ty build --keep "PAGE"`. The canvas is not merged: a manually edited one is kept as is. `--media FOLDER` takes new pictures from a folder.
+- If the build prints "manual edits conflict with new data", update that page by hand, then run `chyi-ty build --keep "PAGE"`. `--media FOLDER` takes new pictures from a folder.
